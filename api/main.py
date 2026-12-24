@@ -1,9 +1,9 @@
 import os
 from contextlib import asynccontextmanager
+from urllib.parse import urlsplit
 from fastapi import FastAPI
-from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, JSONResponse
 from api.routes import router
 from tools.gemini_client import get_active_models
 from tools.storage_cleaner import clean_storage_by_age
@@ -28,15 +28,17 @@ app = FastAPI(
     lifespan=lifespan
 )
 
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=["*"],
-    allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
-)
-
 app.include_router(router)
+
+
+# Halaman aplikasi selalu satu origin dengan API. Tanpa cek ini, situs lain di browser bisa mengirim berkas
+# ke port lokal dan menghabiskan kuota Gemini walaupun tidak bisa membaca balasannya.
+@app.middleware("http")
+async def reject_foreign_origin(request, call_next):
+    origin = request.headers.get("origin")
+    if origin and urlsplit(origin).netloc != request.headers.get("host"):
+        return JSONResponse({"detail": "Permintaan dari situs lain ditolak."}, status_code=403)
+    return await call_next(request)
 
 
 # Tanpa Cache-Control, browser dan Electron memakai theme.css atau app.js lama setelah aplikasi diperbarui.

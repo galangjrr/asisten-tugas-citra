@@ -61,6 +61,8 @@ const State = {
   lastQuery: "",
   materials: [],
   savedModules: [],
+  history: [],
+  openingTask: false,
   generating: false,
   taskId: null,
   doc: null,
@@ -126,6 +128,8 @@ const Api = {
     return this.request(url, { method: "POST", body: form });
   },
   health: () => Api.request("/api/health"),
+  listTasks: () => Api.request("/api/tasks"),
+  openTask: (id) => Api.request(`/api/tasks/${id}`),
   uploadQuestion: (file) => Api.upload("/api/upload-question-file", file),
   parseQuestionWeb: (payload) => Api.postJson("/api/parse-question-web", payload),
   parseReadingDoc: (file) => Api.upload("/api/parse-reading-doc", file),
@@ -163,6 +167,7 @@ const dom = {
   stepper: $("stepper"),
   stepperNav: $("stepper-nav"),
   stepWelcome: $("step-welcome"),
+  historyList: $("history-list"),
   taskTypeOptions: document.querySelectorAll("[data-task-type]"),
   activeTaskLabel: $("active-task-label"),
   activeTaskHint: $("active-task-hint"),
@@ -501,6 +506,44 @@ const UI = {
     });
   },
 
+  renderHistoryLoading() {
+    const box = el("div", "space-y-2.5");
+    box.setAttribute("role", "status");
+    box.setAttribute("aria-label", "Memuat riwayat tugas");
+    box.append(el("div", "skeleton h-14 w-full"), el("div", "skeleton h-14 w-full"));
+    dom.historyList.replaceChildren(box);
+  },
+
+  renderHistoryError(err) {
+    const retry = el("button", "btn btn-secondary px-3 py-1.5 text-xs", "Coba lagi");
+    retry.type = "button";
+    retry.addEventListener("click", loadHistory);
+    const row = el("div", "flex flex-wrap items-center justify-between gap-3 text-xs text-danger-text");
+    row.append(el("p", "", `Riwayat gagal dimuat. ${err.message}`), retry);
+    dom.historyList.replaceChildren(row);
+  },
+
+  renderHistory() {
+    if (!State.history.length) {
+      dom.historyList.replaceChildren(el("p", "text-xs text-ink-3 leading-relaxed", "Belum ada naskah. Setiap naskah yang selesai ditulis otomatis tersimpan di sini."));
+      return;
+    }
+    const list = el("ul", "welcome-list max-h-80 overflow-y-auto");
+    list.append(...State.history.map((task) => {
+      const type = TASK_TYPES[task.task_type];
+      const date = new Date(task.saved_at * 1000).toLocaleString("id-ID", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" });
+      const meta = [task.course_name, type && type.label, `${formatNumber(task.word_count)} kata`, date].filter(Boolean).join(" · ");
+      const btn = el("button", "w-full text-left rounded-xl border border-line bg-card hover:bg-subtle px-4 py-3");
+      btn.type = "button";
+      btn.append(el("span", "block text-sm font-semibold text-ink truncate", task.title), el("span", "block text-[11px] text-ink-3 mt-0.5", meta));
+      btn.addEventListener("click", () => openHistoryTask(task));
+      const li = el("li");
+      li.append(btn);
+      return li;
+    }));
+    dom.historyList.replaceChildren(list);
+  },
+
   renderTaskType() {
     const cfg = TASK_TYPES[State.taskType] || TASK_TYPES["ut-tugas"];
     const showUtTools = cfg.isUt && Boolean(window.desktop);
@@ -709,7 +752,9 @@ const UI = {
       dom.specNote.textContent = "Terisi otomatis saat lembar soal diunggah. Koreksi di sini jika ada yang keliru.";
       return;
     }
-    dom.specNote.textContent = (State.specSource === "ai"
+    dom.specNote.textContent = (State.specSource === "riwayat"
+      ? "Diambil dari tugas yang dibuka lewat riwayat."
+      : State.specSource === "ai"
       ? "Dideteksi AI dari lembar soal. Cek sekali lagi sebelum lanjut."
       : "AI sedang tidak tersedia, jadi ini tebakan dari pola teks soal. Mohon dicek ulang.")
       + (State.detectedSections ? ` Format wajib: ${State.detectedSections.join(", ")}.` : "");
@@ -1542,6 +1587,7 @@ function goStep(n) {
   if (n > 0) State.maxStep = Math.max(State.maxStep, n);
   UI.clearAlert();
   UI.showStep(n);
+  if (n === 0) loadHistory();
   if (n === 2) UI.renderStep2();
 }
 
@@ -2339,22 +2385,12 @@ async function generate() {
     const payload = buildGeneratePayload(paperIds);
     const data = await Api.generate(payload);
     if (!data.success) throw new ApiError("Naskah gagal disusun. Coba sekali lagi.", 500);
-    State.taskId = data.task_id;
-    State.doc = {
-      title: data.title,
-      sections: data.sections,
-      references: data.references,
-      identityLines: data.identity_lines || [],
-      wordCount: data.word_count,
-      language: data.language,
-      wordMin: (payload.answer_spec && payload.answer_spec.word_min) || null
-    };
-    State.sectionHistory = {};
     UI.renderPipeline(5);
-    UI.renderEvidence(data.evidence);
-    UI.renderDocument();
-    UI.renderGenerating(false);
+    showTask(data, payload.answer_spec);
     UI.toast("Naskah selesai disusun");
+    if (data.skipped_sources.length) {
+      UI.showAlert("Sebagian rujukan tidak dipakai", `PDF dan abstraknya tidak bisa dibaca, jadi tidak disitir dan tidak masuk daftar pustaka: ${data.skipped_sources.join("; ")}.`);
+    }
   } catch (err) {
     UI.renderGenerating(false);
     // Naskah lama tetap valid di server, jadi kegagalan tulis ulang tidak membuang Tahap 3
@@ -2372,6 +2408,103 @@ async function generate() {
     State.generating = false;
     checkSystemHealth();
   }
+}
+
+// Menampilkan naskah dari server, baik yang baru ditulis maupun yang dibuka dari riwayat
+function showTask(data, answerSpec) {
+  State.taskId = data.task_id;
+  State.doc = {
+    title: data.title,
+    sections: data.sections,
+    references: data.references,
+    identityLines: data.identity_lines || [],
+    wordCount: data.word_count,
+    language: data.language,
+    wordMin: (answerSpec && answerSpec.word_min) || null
+  };
+  State.sectionHistory = {};
+  UI.renderEvidence(data.evidence);
+  UI.renderDocument();
+  UI.renderGenerating(false);
+}
+
+// ---------- Riwayat tugas ----------
+async function loadHistory() {
+  if (!State.history.length) UI.renderHistoryLoading();
+  try {
+    State.history = (await Api.listTasks()).tasks;
+    UI.renderHistory();
+  } catch (err) {
+    UI.renderHistoryError(err);
+  }
+}
+
+// Soal dan bahan yang belum pernah jadi naskah tidak ada di riwayat, jadi hilang kalau ditimpa
+function hasUnsavedInput() {
+  const topic = dom.topic.value.trim();
+  const topicSaved = !topic || State.history.some((t) => t.topic.trim() === topic);
+  return !topicSaved || materialFormFilled() || (State.materials.length > 0 && !State.taskId);
+}
+
+async function openHistoryTask(task) {
+  if (State.openingTask) return;
+  if (State.generating || State.docBusy) {
+    UI.toast("Tunggu naskah yang sedang diproses selesai dulu");
+    return;
+  }
+  State.openingTask = true;
+  try {
+    if (hasUnsavedInput() && !(await UI.confirm({
+      title: "Buka tugas dari riwayat?",
+      message: "Soal dan bahan yang sedang kamu isi belum jadi naskah. Isinya diganti dengan tugas ini dan tidak bisa dikembalikan.",
+      okLabel: "Buka tugas"
+    }))) return;
+    const data = await Api.openTask(task.task_id);
+    restoreTaskSetup(data);
+    showTask(data, data.answer_spec);
+    goStep(3);
+  } catch (err) {
+    UI.showError("Tugas gagal dibuka", err, () => openHistoryTask(task));
+  } finally {
+    State.openingTask = false;
+  }
+}
+
+// Mengisi lagi Tahap 1 dan 2 supaya Tulis ulang semua memakai soal, setelan, dan rujukan tugas yang dibuka
+function restoreTaskSetup(data) {
+  const refs = data.references;
+  if (TASK_TYPES[data.task_type]) State.taskType = data.task_type;
+  UI.renderTaskType();
+
+  State.questionFileName = "";
+  UI.selectQuestionTab("type");
+  dom.instructions.value = data.guidelines;
+  dom.courseName.value = data.course_name;
+  State.courseCode = "";
+  resetAnswerSpec();
+  if (Object.keys(data.answer_spec).length) applyAnswerSpec(data.answer_spec, "riwayat");
+  setRadio("tone", data.tone);
+  dom.citation.value = data.citation_style === "list_only" ? "daftar" : (data.quote_citations ? "kutipan" : "teks");
+  if (data.format_type) setRadio("format", data.format_type);
+  if (data.paragraph_depth) dom.selectDepth.value = data.paragraph_depth;
+  if (data.target_length) dom.selectLength.value = data.target_length;
+  if (data.target_length === "kustom" && data.target_words) dom.customWords.value = data.target_words;
+
+  clearMaterialForm();
+  const isMaterial = refs.some((ref) => ref.is_manual_module);
+  State.materials = isMaterial ? refs : [];
+  State.papers = isMaterial ? [] : refs;
+  State.selectedPaperIds = new Set(State.papers.map((ref) => ref.id));
+  State.lastQuery = data.topic.trim();
+  // Jalur tidak ikut tersimpan. needs_citations hanya bernilai false kalau tugasnya ditulis lewat jalur forum.
+  setMode(isMaterial ? "bahan" : refs.length || data.answer_spec.needs_citations ? "jurnal" : "forum");
+  dom.searchInfo.textContent = "";
+  UI.renderPapers();
+  UI.renderMaterialList();
+  UI.renderSelection();
+  UI.renderSpecVisibility();
+  UI.renderSummaries();
+  setQuestionText(data.topic);
 }
 
 // ---------- Studio naskah ----------
@@ -2561,7 +2694,7 @@ async function regenerateAll() {
 async function startNewTask() {
   const ok = await UI.confirm({
     title: "Mulai tugas baru?",
-    message: "Soal, rujukan, dan naskah ini dibersihkan dari layar. Berkas yang sudah diunduh tetap aman di laptop. Nama dan NIM tetap diingat.",
+    message: "Soal dan rujukan dibersihkan dari layar. Naskah ini tetap bisa dibuka lagi dari Riwayat tugas. Nama dan NIM tetap diingat.",
     okLabel: "Mulai baru"
   });
   if (!ok) return;

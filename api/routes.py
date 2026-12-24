@@ -13,7 +13,8 @@ from api.schemas import (
     ParseQuestionWebRequest, ParseQuestionDocResponse,
     TaskEditRequest, SectionRewriteRequest, TaskUpdateResponse,
     ParseReadingDocResponse, PublicationLookupRequest, PublicationLookupResponse,
-    SavedModuleItem, SavedModuleListResponse, LoadSavedModuleRequest
+    SavedModuleItem, SavedModuleListResponse, LoadSavedModuleRequest,
+    TaskDetailResponse, TaskListResponse, TaskSummary
 )
 from tools.academic_search import search_openalex_papers
 from tools.pdf_downloader import download_paper_pdf
@@ -29,7 +30,7 @@ from tools.module_library import list_saved_modules, load_saved_module, save_mod
 from agents.generator import generate_academic_draft, rewrite_section
 from exporters.docx_builder import create_assignment_docx
 from exporters.pdf_builder import create_assignment_pdf
-from tools.task_store import save_task_to_disk, load_task_from_disk
+from tools.task_store import save_task_to_disk, load_task_from_disk, list_saved_tasks
 
 
 
@@ -99,6 +100,116 @@ def get_task_or_404(task_id: str) -> Dict[str, Any]:
     if not task:
         raise HTTPException(status_code=404, detail="Naskah tidak ditemukan. Silakan periksa kembali ID tugas atau buat tugas baru.")
     return task
+
+
+def build_evidence(sections: List[Dict[str, Any]], selected_papers: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    """Menyusun bukti sitasi transparan: cuplikan tiap rujukan dan berapa kali penulisnya disebut di naskah."""
+    evidence_list = []
+    all_content_text = " ".join(s.get("content", "") for s in sections)
+
+    for p in selected_papers:
+        p_title = p.get("title", "")
+        p_authors = ", ".join(p.get("authors", []))
+        p_year = p.get("year")
+        has_full_pdf = p.get("has_full_pdf", False)
+        pages_content = p.get("pages_content", [])
+
+        # Hitung kemunculan nama belakang penulis di naskah
+        author_list = p.get("authors", [])
+        citation_count = 0
+        if author_list:
+            for aut in author_list:
+                surname = aut.split()[-1]
+                if len(surname) > 2:
+                    citation_count += all_content_text.count(surname)
+
+        snippets = []
+        for pg in pages_content[:3]:
+            txt = pg.get("text", "").strip()
+            if txt:
+                clean_snippet = " ".join(txt.split())
+                if len(clean_snippet) > 280:
+                    clean_snippet = clean_snippet[:280] + "..."
+                snippets.append({
+                    "page": pg.get("page_number", 1),
+                    "text": clean_snippet
+                })
+
+        evidence_list.append({
+            "paper_id": p.get("id", ""),
+            "title": p_title,
+            "authors": p_authors,
+            "year": p_year,
+            "venue": p.get("venue", "Publikasi Akademik"),
+            "doi": p.get("doi", ""),
+            "has_full_pdf": has_full_pdf,
+            "citation_count": citation_count,
+            "snippets": snippets
+        })
+    return evidence_list
+
+
+def task_payload(task_id: str, task: Dict[str, Any]) -> Dict[str, Any]:
+    """Isi respons naskah, dipakai saat selesai menulis dan saat membuka riwayat."""
+    sections = task["sections"]
+    references = task.get("references") or []
+    return dict(
+        success=True,
+        task_id=task_id,
+        title=task["title"],
+        word_count=count_words(sections),
+        sections=sections,
+        references=references,
+        evidence=build_evidence(sections, references),
+        identity_lines=task.get("identity_lines") or [],
+        language=task.get("language"),
+    )
+
+
+# Versi 1.1.4 ke bawah mengisi abstrak kosong dengan kalimat ini. Tugas lama masih menyimpannya.
+LEGACY_FAKE_ABSTRACTS = ("Naskah terverifikasi dari ", "Abstrak naskah lengkap tersedia di berkas terunduh.")
+
+
+@router.get("/tasks", response_model=TaskListResponse)
+def list_tasks():
+    """Riwayat naskah yang tersimpan di laptop."""
+    return TaskListResponse(tasks=[
+        TaskSummary(
+            task_id=t["task_id"],
+            title=t["title"],
+            course_name=t.get("course_name") or "",
+            task_type=t.get("task_type"),
+            topic=t.get("topic") or "",
+            word_count=count_words(t["sections"]),
+            saved_at=t["saved_at"],
+        )
+        for t in list_saved_tasks()
+    ])
+
+
+@router.get("/tasks/{task_id}", response_model=TaskDetailResponse)
+def open_task(task_id: str):
+    """Membuka naskah tersimpan. Rujukannya didaftarkan lagi supaya seluruh naskah bisa ditulis ulang."""
+    task = get_task_or_404(task_id)
+    for ref in task.get("references") or []:
+        if ref.get("id") and ref["id"] not in CACHED_PAPERS:
+            fake = (ref.get("abstract") or "").startswith(LEGACY_FAKE_ABSTRACTS)
+            CACHED_PAPERS[ref["id"]] = {**ref, "abstract": ""} if fake else ref
+    return TaskDetailResponse(
+        **task_payload(task_id, task),
+        topic=task.get("topic") or "",
+        guidelines=task.get("guidelines") or "",
+        answer_spec=task.get("answer_spec") or {},
+        course_name=task.get("course_name") or "",
+        task_type=task.get("task_type"),
+        tone=task.get("tone") or "",
+        quote_citations=task.get("quote_citations", True),
+        citation_style=task.get("citation_style", "in_text"),
+        format_type=task.get("format_type"),
+        target_length=task.get("target_length"),
+        target_words=task.get("target_words"),
+        paragraph_depth=task.get("paragraph_depth"),
+    )
 
 
 @router.put("/tasks/{task_id}", response_model=TaskUpdateResponse)
@@ -434,9 +545,12 @@ async def upload_question_file(file: UploadFile = File(...)):
     """Membaca berkas soal dosen (PDF, DOCX, TXT) via multipart upload tanpa memotong isi."""
     filename = file.filename or "dokumen_soal"
     try:
-        content = await file.read()
+        content = await file.read(MAX_READING_DOC_BYTES + 1)
     except Exception:
         raise HTTPException(status_code=400, detail="Gagal membaca berkas yang diunggah.")
+
+    if len(content) > MAX_READING_DOC_BYTES:
+        raise HTTPException(status_code=413, detail="Berkas soal lebih dari 20 MB. Unggah halaman soalnya saja.")
 
     if len(content) < 10:
         raise HTTPException(status_code=400, detail="Berkas kosong atau rusak.")
@@ -492,12 +606,17 @@ async def search_papers(payload: SearchRequest):
 @router.post("/generate", response_model=GenerateResponse)
 async def generate_task(payload: GenerateRequest):
     """Mengunduh berkas naskah terpilih, mengekstrak isi teks, dan merangkai draf tugas."""
-    selected_papers = []
-    for pid in payload.paper_ids:
-        p_data = CACHED_PAPERS.get(pid)
-        if not p_data:
-            continue
+    missing = sum(pid not in CACHED_PAPERS for pid in payload.paper_ids)
+    if missing:
+        raise HTTPException(
+            status_code=409,
+            detail=f"{missing} rujukan sudah tidak ada di memori aplikasi. Masukkan atau cari lagi rujukannya, lalu tulis naskahnya."
+        )
 
+    selected_papers = []
+    skipped_sources = []
+    for pid in payload.paper_ids:
+        p_data = CACHED_PAPERS[pid]
         p_data_copy = dict(p_data)
         if p_data.get("is_manual_module"):
             p_data_copy["has_full_pdf"] = True
@@ -519,7 +638,11 @@ async def generate_task(payload: GenerateRequest):
         if not pages_content:
             p_data_copy["has_full_pdf"] = False
             p_data_copy["source_status"] = "Abstrak & Metadata Terverifikasi"
-            abstract_text = p_data.get("abstract") or "Kajian ilmiah ini berfokus pada analisis mendalam mengenai topik penelitian terkait."
+            abstract_text = (p_data.get("abstract") or "").strip()
+            # Tanpa PDF dan tanpa abstrak tidak ada isi yang bisa dibaca model, jadi sumber ini tidak boleh disitir
+            if not abstract_text:
+                skipped_sources.append(p_data.get("title") or "Tanpa judul")
+                continue
             pages_content = [
                 {
                     "page_number": 1,
@@ -533,7 +656,7 @@ async def generate_task(payload: GenerateRequest):
     if payload.paper_ids and not selected_papers:
         raise HTTPException(
             status_code=422,
-            detail="Gagal memproses berkas naskah terpilih. Silakan pilih sumber jurnal lain."
+            detail="PDF dan abstrak semua naskah terpilih tidak bisa dibaca. Pilih sumber jurnal lain."
         )
 
     # Rangkai draf lewat Gemini dengan proteksi antrean
@@ -591,68 +714,15 @@ async def generate_task(payload: GenerateRequest):
         "task_type": payload.task_type,
         "tone": payload.tone,
         "citation_style": payload.citation_style,
+        "format_type": payload.format_type,
+        "target_length": payload.target_length,
+        "target_words": payload.target_words,
+        "paragraph_depth": payload.paragraph_depth,
     }
     build_task_files(task_id, task)
     TASKS_DB[task_id] = task
     save_task_to_disk(task_id, task)
-    total_words = count_words(sections)
-
-    # Susun bukti sitasi transparan (evidence)
-    evidence_list = []
-    all_content_text = " ".join(s.get("content", "") for s in sections)
-
-    for p in selected_papers:
-        p_title = p.get("title", "")
-        p_authors = ", ".join(p.get("authors", []))
-        p_year = p.get("year")
-        has_full_pdf = p.get("has_full_pdf", False)
-        pages_content = p.get("pages_content", [])
-
-        # Hitung kemunculan nama belakang penulis di naskah
-        author_list = p.get("authors", [])
-        citation_count = 0
-        if author_list:
-            for aut in author_list:
-                surname = aut.split()[-1]
-                if len(surname) > 2:
-                    citation_count += all_content_text.count(surname)
-
-        snippets = []
-        for pg in pages_content[:3]:
-            txt = pg.get("text", "").strip()
-            if txt:
-                clean_snippet = " ".join(txt.split())
-                if len(clean_snippet) > 280:
-                    clean_snippet = clean_snippet[:280] + "..."
-                snippets.append({
-                    "page": pg.get("page_number", 1),
-                    "text": clean_snippet
-                })
-
-        evidence_list.append({
-            "paper_id": p.get("id", ""),
-            "title": p_title,
-            "authors": p_authors,
-            "year": p_year,
-            "venue": p.get("venue", "Publikasi Akademik"),
-            "doi": p.get("doi", ""),
-            "has_full_pdf": has_full_pdf,
-            "citation_count": citation_count,
-            "snippets": snippets
-        })
-
-    return GenerateResponse(
-        success=True,
-        task_id=task_id,
-        title=title,
-        word_count=total_words,
-        sections=sections,
-        references=selected_papers,
-        evidence=evidence_list,
-        identity_lines=identity_lines,
-        language=language,
-    )
-
+    return GenerateResponse(**task_payload(task_id, task), skipped_sources=skipped_sources)
 
 
 @router.get("/download/{file_type}/{task_id}")

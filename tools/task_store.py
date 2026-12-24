@@ -1,6 +1,6 @@
 import os
 import json
-from typing import Dict, Any, Optional
+from typing import Dict, Any, List, Optional
 
 from tools.paths import STORAGE_DIR
 TASKS_DIR = os.path.join(STORAGE_DIR, "tasks")
@@ -71,3 +71,19 @@ def load_task_from_disk(task_id: str) -> Optional[Dict[str, Any]]:
         print(f"Peringatan: Gagal membaca berkas tugas {filepath}: {e}")
 
     return None
+
+
+def list_saved_tasks(limit: int = 50) -> List[Dict[str, Any]]:
+    """Mengambil tugas tersimpan, yang terakhir disimpan paling atas. Berkas rusak dilewati."""
+    # shortcut: tiap berkas dibaca utuh dan hanya 50 terbaru yang tampil, buat indeks terpisah kalau daftar mulai lambat
+    with os.scandir(get_tasks_dir()) as entries:
+        files = [(e.stat().st_mtime, e.name[:-5]) for e in entries if e.name.endswith(".json")]
+    files.sort(reverse=True)
+    saved = []
+    for saved_at, task_id in files:
+        if len(saved) == limit:
+            break
+        task = load_task_from_disk(task_id)
+        if task and task.get("title") and task.get("sections"):
+            saved.append({**task, "task_id": task_id, "saved_at": saved_at})
+    return saved

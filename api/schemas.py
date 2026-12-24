@@ -105,6 +105,40 @@ class GenerateResponse(BaseModel):
     identity_lines: List[str] = []
     # Bahasa naskah dari generator, dipakai frontend untuk judul daftar pustaka
     language: Optional[str] = None
+    # Judul rujukan terpilih yang isinya tidak terbaca, jadi tidak dipakai dan tidak masuk daftar pustaka
+    skipped_sources: List[str] = []
+
+
+class TaskSummary(BaseModel):
+    task_id: str
+    title: str
+    course_name: str = ""
+    task_type: Optional[str] = None
+    # Dipakai UI untuk tahu apakah soal di kotak ketik sudah aman tersimpan di riwayat
+    topic: str = ""
+    word_count: int = 0
+    # Detik epoch terakhir kali naskah disimpan
+    saved_at: float
+
+
+class TaskListResponse(BaseModel):
+    tasks: List[TaskSummary]
+
+
+class TaskDetailResponse(GenerateResponse):
+    """Naskah tersimpan beserta setelan pembuatannya. Setelan yang kosong berarti tugas dibuat versi lama."""
+    topic: str = ""
+    guidelines: str = ""
+    answer_spec: dict = {}
+    course_name: str = ""
+    task_type: Optional[str] = None
+    tone: str = ""
+    quote_citations: bool = True
+    citation_style: str = "in_text"
+    format_type: Optional[str] = None
+    target_length: Optional[str] = None
+    target_words: Optional[int] = None
+    paragraph_depth: Optional[str] = None
 
 
 class ManualModuleRequest(BaseModel):

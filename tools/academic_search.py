@@ -188,7 +188,7 @@ async def fetch_paper_by_doi(doi_str: str) -> Optional[Dict[str, Any]]:
                     "pages": pgs or None,
                     "pdf_url": pdf_urls[0] if pdf_urls else f"https://doi.org/{doi}",
                     "all_pdf_urls": pdf_urls,
-                    "abstract": f"Naskah terverifikasi dari registri resmi DOI Crossref dengan penerbit {venue}.",
+                    "abstract": "",
                     "scholar_url": f"https://scholar.google.com/scholar?q={doi}",
                 }
     except Exception as e:
@@ -274,7 +274,7 @@ async def search_openalex_papers(query: str, limit: int = 6) -> Dict[str, Any]:
             "doi": work.get("doi", ""),
             "pdf_url": pdf_url or (all_urls[0] if all_urls else None),
             "all_pdf_urls": all_urls,
-            "abstract": abstract_text[:1200] if abstract_text else "Abstrak naskah lengkap tersedia di berkas terunduh.",
+            "abstract": abstract_text[:1200],
             "scholar_url": f"https://scholar.google.com/scholar?q={title.replace(' ', '+')}",
         })
         seen_ids.add(work_id)
@@ -335,7 +335,7 @@ async def search_openalex_papers(query: str, limit: int = 6) -> Dict[str, Any]:
                 "doi": f"https://doi.org/{doi}" if doi else "",
                 "pdf_url": pdf_urls[0] if pdf_urls else (f"https://doi.org/{doi}" if doi else None),
                 "all_pdf_urls": pdf_urls,
-                "abstract": f"Naskah terverifikasi dari publikasi {venue}.",
+                "abstract": "",
                 "scholar_url": f"https://scholar.google.com/scholar?q={title.replace(' ', '+')}",
             })
             seen_ids.add(c_id)

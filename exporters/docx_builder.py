@@ -6,7 +6,7 @@ from docx.enum.text import WD_ALIGN_PARAGRAPH
 from docx.oxml import OxmlElement
 from docx.oxml.ns import qn
 from tools.citation_formatter import build_academic_reference_data
-from tools.table_text import split_tables
+from tools.table_text import is_step_text, split_tables
 
 
 from tools.paths import STORAGE_DIR
@@ -104,13 +104,16 @@ def create_assignment_docx(
             para_clean = para.strip()
             if not para_clean:
                 continue
-            for block in split_tables(para_clean):
+            blocks = split_tables(para_clean)
+            for i, block in enumerate(blocks):
                 if isinstance(block, list):
                     add_table(doc, block)
                     continue
                 p = doc.add_paragraph()
+                # Keterangan seperti 'Matriks P:' selalu sehalaman dengan tabel di bawahnya
+                p.paragraph_format.keep_with_next = i + 1 < len(blocks)
                 # Langkah hitungan berisi banyak baris pendek. Kalau rata kanan kiri, Word merenggangkan tiap barisnya.
-                if "\n" in para_clean:
+                if is_step_text(para_clean):
                     p.alignment = WD_ALIGN_PARAGRAPH.LEFT
                 else:
                     p.alignment = WD_ALIGN_PARAGRAPH.JUSTIFY

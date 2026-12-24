@@ -10,7 +10,7 @@ from reportlab.pdfbase.ttfonts import TTFont
 from reportlab.platypus import SimpleDocTemplate, KeepTogether, Paragraph, Spacer, Table
 from xml.sax.saxutils import escape
 from tools.citation_formatter import build_academic_reference_data
-from tools.table_text import split_tables
+from tools.table_text import is_step_text, split_tables
 
 
 from tools.paths import STORAGE_DIR
@@ -108,8 +108,10 @@ def create_assignment_pdf(
         spaceAfter=8,
     )
 
-    # Langkah hitungan dan dialog berisi banyak baris pendek, jadi rata kiri tanpa inden
     lines_style = ParagraphStyle(name="AcademicLines", parent=body_style, alignment=TA_LEFT, firstLineIndent=0)
+    # Baris terakhir sebelum tabel, misal 'Matriks P:', selalu sehalaman dengan tabelnya
+    caption_style = ParagraphStyle(name="AcademicCaption", parent=lines_style, spaceAfter=4, keepWithNext=True)
+    before_caption_style = ParagraphStyle(name="AcademicBeforeCaption", parent=lines_style, spaceAfter=0)
 
     ref_style = ParagraphStyle(
         name="AcademicRef",
@@ -146,12 +148,18 @@ def create_assignment_pdf(
         paragraphs = content.split("\n\n")
         for para in paragraphs:
             # Baris tunggal dipertahankan agar dialog terjemahan tetap satu giliran per baris
-            for block in split_tables(para.strip()):
+            blocks = split_tables(para.strip())
+            for i, block in enumerate(blocks):
                 if isinstance(block, list):
                     # Matriks tidak dipotong pergantian halaman, tabel yang lebih panjang dari halaman tetap boleh
                     story.append(KeepTogether(_table(block, doc.width)))
+                elif i + 1 < len(blocks):
+                    before, _, caption = block.rpartition("\n")
+                    if before:
+                        story.append(Paragraph(_markup(before), before_caption_style))
+                    story.append(Paragraph(_markup(caption), caption_style))
                 else:
-                    story.append(Paragraph(_markup(block), lines_style if "\n" in para.strip() else body_style))
+                    story.append(Paragraph(_markup(block), lines_style if is_step_text(para.strip()) else body_style))
 
     # Daftar Pustaka / References
     if language:

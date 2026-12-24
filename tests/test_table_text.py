@@ -15,7 +15,8 @@ def test_matrices_are_split_from_text():
 
 
 def test_formulas_with_bars_stay_text():
-    for text in ("P(A | B) = 1\nP(B | A) = 2", "|x| + |y|\n|a| + |b|", "| 3 3 | × | 3 | = | 9 |\n| 2 5 | | 0 | | 6 |", "satu | baris"):
+    for text in ("P(A | B) = 1\nP(B | A) = 2", "|x| + |y|\n|a| + |b|", "| 3 3 | × | 3 | = | 9 |\n| 2 5 | | 0 | | 6 |", "satu | baris",
+                 "| 0 2 0 |   | 1 0 0 |   | 2 0 0 |\n| 0 0 1 |   | 0 0 1 |   | 0 0 1 |", "K, baris 1 = 3 | 3\nK, baris 2 = 2 | 5"):
         assert split_tables(text) == [text]
 
 

@@ -60,8 +60,14 @@ def test_claude_failure_is_not_silently_replaced(writer, monkeypatch):
         run("generation")
 
 
-def test_installed_app_rejects_claude(monkeypatch):
+def test_installed_app_uses_claude_only_when_owner_opts_in(monkeypatch):
     monkeypatch.setattr(sys, "frozen", True, raising=False)
+    monkeypatch.setattr(claude_writer.importlib.util, "find_spec", lambda name: object())
+    monkeypatch.setenv("ATC_CLAUDE_CLI", sys.executable)
+    assert claude_writer.claude_available()
+    monkeypatch.setenv("ATC_CLAUDE_CLI", "C:/tidak/ada/claude.exe")
+    assert not claude_writer.claude_available()
+    monkeypatch.delenv("ATC_CLAUDE_CLI")
     assert not claude_writer.claude_available()
     with pytest.raises(HTTPException) as err:
         routes.select_engine(WriterChoice(engine="claude"))

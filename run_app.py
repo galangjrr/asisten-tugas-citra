@@ -4,6 +4,7 @@ Electron memilih port kosong lalu menjalankan berkas ini dengan port tersebut se
 Bisa juga dijalankan manual: python run_app.py 8000
 """
 import os
+import subprocess
 import sys
 import threading
 
@@ -22,6 +23,18 @@ def exit_when_parent_dies(server: uvicorn.Server):
     server.should_exit = True
 
 
+def hide_child_consoles():
+    """Exe backend tidak punya konsol, jadi Windows membuka jendela hitam untuk tiap program konsol seperti claude.exe."""
+    original = subprocess.Popen.__init__
+
+    # Pustaka asinkron mengirim creationflags=0 secara eksplisit, jadi nilainya ditambah, bukan sekadar diberi bawaan
+    def init(self, *args, **kwargs):
+        kwargs["creationflags"] = kwargs.get("creationflags", 0) | subprocess.CREATE_NO_WINDOW
+        original(self, *args, **kwargs)
+
+    subprocess.Popen.__init__ = init
+
+
 def main():
     args = sys.argv[1:]
     watch_parent = "--exit-with-parent" in args
@@ -36,6 +49,8 @@ def main():
     # Mode exe: Electron sudah mengatur cwd ke %LOCALAPPDATA%\AsistenTugasCitra tempat .env disimpan.
     if not getattr(sys, "frozen", False):
         os.chdir(os.path.dirname(os.path.abspath(__file__)))
+    else:
+        hide_child_consoles()
 
     # Import setelah chdir supaya load_dotenv baca .env dari folder yang benar
     from api.main import app

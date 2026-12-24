@@ -1,10 +1,12 @@
 """
 Penulis naskah lewat langganan Claude pribadi, memakai login Claude Code di laptop ini.
-Hanya untuk pemilik langganan di mode dev. Anthropic melarang aplikasi memakai kredensial langganan
-untuk melayani orang lain, jadi versi terpasang tidak pernah memakainya dan SDK-nya tidak ikut dibundel.
+Hanya untuk pemilik langganan di laptopnya sendiri. Anthropic melarang aplikasi memakai kredensial langganan
+untuk melayani orang lain, jadi di versi terpasang fitur ini mati sampai pemilik laptop mengisi ATC_CLAUDE_CLI
+di .env dengan lokasi claude.exe miliknya. Program Claude Code dan login tidak pernah ikut dibundel.
 """
 import asyncio
 import importlib.util
+import os
 import sys
 import tempfile
 import time
@@ -40,8 +42,10 @@ def record_tokens(used: Dict[str, Any]) -> None:
 
 
 def claude_available() -> bool:
-    """Claude tidak tersedia di versi terpasang atau jika SDK belum dipasang."""
-    return not getattr(sys, "frozen", False) and importlib.util.find_spec("claude_agent_sdk") is not None
+    """Versi terpasang butuh ATC_CLAUDE_CLI di .env, mode dev cukup SDK-nya terpasang."""
+    if getattr(sys, "frozen", False) and not os.path.isfile(os.getenv("ATC_CLAUDE_CLI", "")):
+        return False
+    return importlib.util.find_spec("claude_agent_sdk") is not None
 
 
 async def _ask(prompt: str, system: str, model: str, effort: str) -> str:
@@ -56,6 +60,7 @@ async def _ask(prompt: str, system: str, model: str, effort: str) -> str:
         strict_mcp_config=True,
         setting_sources=[],
         cwd=tempfile.gettempdir(),
+        cli_path=os.getenv("ATC_CLAUDE_CLI") or None,
         max_turns=1,
         extra_args={"no-session-persistence": None},
         # API key di environment membuat Claude Code menagih per token, bukan memakai langganan

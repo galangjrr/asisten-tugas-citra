@@ -1,7 +1,7 @@
 {
   "name": "asisten-tugas-citra",
   "productName": "Asisten Tugas Citra",
-  "version": "1.2.0",
+  "version": "1.2.1",
   "description": "Asisten Tugas Citra",
   "main": "main.js",
   "private": true,

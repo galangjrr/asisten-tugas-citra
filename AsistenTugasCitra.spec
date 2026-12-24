@@ -10,6 +10,8 @@ hiddenimports += collect_submodules('api')
 hiddenimports += collect_submodules('agents')
 hiddenimports += collect_submodules('exporters')
 hiddenimports += collect_submodules('tools')
+# Hanya kode SDK. claude.exe tidak ikut, lokasinya diisi pemilik laptop lewat ATC_CLAUDE_CLI, lihat tools/claude_writer.py
+hiddenimports += collect_submodules('claude_agent_sdk')
 
 icon_file = os.path.join(ROOT_DIR, 'assets', 'icon.ico')
 if not os.path.exists(icon_file):
@@ -31,8 +33,7 @@ a = Analysis(
     hookspath=[],
     hooksconfig={},
     runtime_hooks=[],
-    # Langganan Claude pribadi hanya untuk mode dev, lihat tools/claude_writer.py
-    excludes=['webview', 'claude_agent_sdk'],
+    excludes=['webview'],
     noarchive=False,
     optimize=0,
 )

@@ -19,7 +19,7 @@ def _row_cells(line: str) -> Optional[List[str]]:
     if framed and len(cells) == 1 and "|" not in cells[0]:
         cells = cells[0].split()
     # Rumus seperti P(A | B), |x|, dan '| 1 2 | × | 3 |' bukan baris tabel
-    if len(cells) < 2 or any("|" in c or c in ("×", "=", "+", "-") or c.endswith("=") or c.count("(") != c.count(")") for c in cells):
+    if len(cells) < 2 or any("|" in c or c in ("×", "=", "+", "-") or c.endswith("=") or c.count("(") != c.count(")") or c.count("[") != c.count("]") for c in cells):
         return None
     # Baris kedua dari matriks yang dijajarkan, misal '| 0 2 0 |   | 1 0 0 |', dan label 'K, baris 1 = 3 | 3'
     if ("" in cells and any(NUMBER_ROW.fullmatch(c) for c in cells)) or ("=" in cells[0] and not any("=" in c for c in cells[1:])):

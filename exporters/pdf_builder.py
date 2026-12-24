@@ -151,8 +151,10 @@ def create_assignment_pdf(
             blocks = split_tables(para.strip())
             for i, block in enumerate(blocks):
                 if isinstance(block, list):
-                    # Matriks tidak dipotong pergantian halaman, tabel yang lebih panjang dari halaman tetap boleh
-                    story.append(KeepTogether(_table(block, doc.width)))
+                    # Matriks tidak dipotong pergantian halaman, tabel yang lebih panjang dari halaman tetap boleh.
+                    # KeepTogether di dalam rantai keepWithNext diabaikan ReportLab, jadi hanya dipakai kalau tanpa keterangan.
+                    table = _table(block, doc.width)
+                    story.append(table if i else KeepTogether(table))
                 elif i + 1 < len(blocks):
                     before, _, caption = block.rpartition("\n")
                     if before:

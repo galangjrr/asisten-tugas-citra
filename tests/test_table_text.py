@@ -15,7 +15,7 @@ def test_matrices_are_split_from_text():
 
 
 def test_formulas_with_bars_stay_text():
-    for text in ("P(A | B) = 1\nP(B | A) = 2", "|x| + |y|\n|a| + |b|", "| 3 3 | × | 3 | = | 9 |\n| 2 5 | | 0 | | 6 |", "satu | baris",
+    for text in ("P(A | B) = 1\nP(B | A) = 2", "|x| + |y|\n|a| + |b|", "| 3 3 | × | 3 | = | 9 |\n| 2 5 | | 0 | | 6 |", "satu | baris", "B1 = [1 | 0 | 5] = [1 | 0 | 2]\nB2 = [0 | 1 | 7] = [0 | 1 | 3]",
                  "| 0 2 0 |   | 1 0 0 |   | 2 0 0 |\n| 0 0 1 |   | 0 0 1 |   | 0 0 1 |", "K, baris 1 = 3 | 3\nK, baris 2 = 2 | 5"):
         assert split_tables(text) == [text]
 
@@ -28,3 +28,11 @@ def test_exports_print_symbols_and_tables():
     assert " | " not in text
     table = Document(create_assignment_docx(*args, output_filename="uji_simbol.docx")).tables[0]
     assert [[c.text for c in r.cells] for r in table.rows] == [["5", "4"], ["1", "2"]]
+
+
+def test_caption_and_matrix_stay_on_one_page():
+    for lines in range(20, 34):
+        content = "\n".join(["baris"] * lines) + "\nMatriks P:\n71 | 72\n81 | 82\n91 | 92"
+        pdf = pdfium.PdfDocument(create_assignment_pdf("Uji", [{"heading": "", "content": content}], [], output_filename="uji_halaman.pdf"))
+        pages = [p.get_textpage().get_text_range() for p in pdf]
+        assert any("Matriks P:" in p and "71" in p and "92" in p for p in pages), lines

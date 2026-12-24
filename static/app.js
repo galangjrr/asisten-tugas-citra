@@ -2631,7 +2631,7 @@ function matrixCells(line) {
   const framed = text.match(/^\|(.+)\|$/);
   let cells = (framed ? framed[1] : text).split(/\s\|\s/).map((c) => c.trim());
   if (framed && cells.length === 1 && !cells[0].includes("|")) cells = cells[0].split(/\s+/);
-  const isText = (c) => c.includes("|") || ["×", "=", "+", "-"].includes(c) || c.endsWith("=") || c.split("(").length !== c.split(")").length;
+  const isText = (c) => c.includes("|") || ["×", "=", "+", "-"].includes(c) || c.endsWith("=") || c.split("(").length !== c.split(")").length || c.split("[").length !== c.split("]").length;
   const sideBySide = cells.includes("") && cells.some((c) => /^[-\d/.,]+(\s+[-\d/.,]+)+$/.test(c));
   const labelled = cells[0].includes("=") && !cells.slice(1).some((c) => c.includes("="));
   return cells.length < 2 || cells.some(isText) || sideBySide || labelled ? null : cells;

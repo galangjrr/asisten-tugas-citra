@@ -338,7 +338,7 @@ TONE_PROFILES = [
             "Pakai 'saya' hanya jika soal meminta pendapat.",
             "Kalimat pertama tiap paragraf memuat gagasan utamanya, lalu diikuti penjelasan dan bukti.",
             "Formal bukan berarti panjang. Satu kalimat satu gagasan.",
-            "WAJIB ada paling sedikit satu ilustrasi konkret yang diawali 'misalnya' atau 'contohnya', menyebut pelaku, situasi, atau angka tertentu, seperti pemilik usaha katering yang menunda membeli oven baru karena cicilannya naik. Uraian yang seluruhnya umum tanpa ilustrasi dianggap gagal.",
+            "WAJIB ada paling sedikit satu ilustrasi konkret yang diawali 'misalnya' atau 'contohnya', menyebut pelaku, situasi, atau angka tertentu, seperti pemilik usaha katering yang menunda membeli oven baru karena cicilannya naik. Uraian yang seluruhnya umum tanpa ilustrasi dianggap gagal. Aturan ini hanya untuk uraian. Jawaban hitungan DILARANG diberi ilustrasi, karena cerita tambahan di sela langkah membuatnya janggal.",
         ],
         "example": (
             "Inflasi yang terkendali sebenarnya dibutuhkan dalam perekonomian. Kenaikan harga yang moderat mendorong produsen menambah produksi karena keuntungan yang diharapkan ikut naik. Masalah muncul ketika inflasi melampaui kenaikan pendapatan, sebab daya beli rumah tangga turun dan konsumsi melemah.",
@@ -902,8 +902,10 @@ async def generate_academic_draft(
       Penyelesaian: substitusi angka ke rumus lalu penyederhanaan baris demi baris. DILARANG melompat langsung ke hasil.
       Jawaban: nilai akhir yang tegas beserta satuan SI atau notasi kompleksitas seperti O(n log n).
     - Untuk sistem persamaan, nilai eigen, optimasi, atau persamaan aljabar, substitusikan balik hasilnya ke persamaan awal sampai ruas kiri sama dengan ruas kanan sebelum menulis Jawaban. Tulis satu baris cek singkat.
-    - Matriks, tabel kebenaran, tabel distribusi frekuensi, dan peta Karnaugh ditulis satu baris per baris dengan pemisah ' | ' di antara kolom, misal '2 | 0 | -1', dan baris judul kolom kalau berupa tabel. Nama matriks ditulis di baris sendiri sebelumnya.
+    - Matriks, tabel kebenaran, tabel distribusi frekuensi, dan peta Karnaugh ditulis satu baris per baris dengan pemisah ' | ' di antara kolom, misal '2 | 0 | -1', dan baris judul kolom kalau berupa tabel. Nama matriks ditulis di baris sendiri sebelumnya. Dua matriks berurutan wajib dipisah satu baris keterangan atau tanda =.
     - DILARANG menjajarkan beberapa matriks di satu baris seperti '| 1 2 | × | 3 | = | 5 |'. Perkalian matriks ditulis per elemen, misal 'baris 1: 1(3) + 2(4) = 11', lalu matriks hasilnya.
+    - DILARANG meringkas matriks di satu baris seperti '[4, -1; 1, 1]', termasuk di bagian Jawaban. Vektor boleh satu baris. Angka desimal berkoma di dalam vektor dipisah titik koma, misal (0,4; 0,2; 0,4).
+    - DILARANG menyisipkan ilustrasi 'misalnya seorang ...' atau cerita penerapan yang tidak diminta soal. Istilah ditulis dalam bahasa Indonesia, misal determinan dan transformasi.
     - Pakai simbol Unicode seperti ², ³, ⁻¹, √, ∑, ∫, ≤, ≥, ×, ÷, π, μ, ε, λ, Ω. DILARANG KERAS LaTeX seperti \\frac, \\sqrt, \\begin{matrix}, atau tanda $.
     """
 

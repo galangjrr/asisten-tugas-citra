@@ -190,15 +190,15 @@ function mountButton() {
   const shadow = host.attachShadow({ mode: "closed" });
   shadow.innerHTML = `
     <style>
-      .wrap { position: fixed; right: 20px; bottom: 20px; z-index: 2147483647; display: flex; flex-direction: column; align-items: flex-end; gap: 8px; font-family: "Plus Jakarta Sans", "Segoe UI", sans-serif; }
-      button { display: inline-flex; align-items: center; gap: 8px; padding: 12px 18px; border: 0; border-radius: 12px; background: #1c1917; color: #fafaf9; font: 600 13px/1 inherit; cursor: pointer; box-shadow: 0 10px 24px -10px rgba(12, 10, 9, 0.6); transition: transform 120ms ease, background-color 120ms ease; }
-      button:hover:not(:disabled) { background: #292524; transform: translateY(-2px); }
-      button:focus-visible { outline: 2px solid #059669; outline-offset: 2px; }
+      .wrap { position: fixed; right: 20px; bottom: 20px; z-index: 2147483647; display: flex; flex-direction: column; align-items: flex-end; gap: 8px; font-family: "Segoe UI", sans-serif; }
+      button { display: inline-flex; align-items: center; gap: 8px; padding: 12px 18px; border: 0; border-radius: 12px; background: #34548a; color: #fbfbfd; font: 600 13px/1 inherit; cursor: pointer; box-shadow: 0 10px 24px -10px rgba(22, 22, 30, 0.6); transition: transform 120ms ease, background-color 120ms ease; }
+      button:hover:not(:disabled) { background: #2a4473; transform: translateY(-2px); }
+      button:focus-visible { outline: 2px solid #7aa2f7; outline-offset: 2px; }
       button:disabled { opacity: 0.7; cursor: progress; }
-      .dot { width: 8px; height: 8px; border-radius: 999px; background: #10b981; }
-      .status { max-width: 320px; padding: 8px 12px; border-radius: 10px; background: #fafaf9; color: #44403c; font: 500 12px/1.45 inherit; box-shadow: 0 6px 18px -10px rgba(12, 10, 9, 0.5); }
+      .dot { width: 8px; height: 8px; border-radius: 999px; background: #9ece6a; }
+      .status { max-width: 320px; padding: 8px 12px; border-radius: 10px; background: #fbfbfd; color: #565c78; font: 500 12px/1.45 inherit; box-shadow: 0 6px 18px -10px rgba(22, 22, 30, 0.5); }
       .status:empty { display: none; }
-      .status.error { background: #fef2f2; color: #991b1b; }
+      .status.error { background: #f2e3e2; color: #a42f1c; }
       @media (prefers-reduced-motion: reduce) { button { transition: none; } }
     </style>
     <div class="wrap">
@@ -240,8 +240,8 @@ function mountLoginHint() {
   const shadow = host.attachShadow({ mode: "closed" });
   shadow.innerHTML = `
     <style>
-      .hint { position: fixed; top: 16px; left: 50%; transform: translateX(-50%); z-index: 2147483647; width: max-content; max-width: min(520px, calc(100vw - 32px)); padding: 12px 16px; border-radius: 12px; background: #1c1917; color: #fafaf9; font: 500 13px/1.5 "Plus Jakarta Sans", "Segoe UI", sans-serif; box-shadow: 0 10px 24px -10px rgba(12, 10, 9, 0.6); }
-      b { color: #6ee7b7; font-weight: 600; }
+      .hint { position: fixed; top: 16px; left: 50%; transform: translateX(-50%); z-index: 2147483647; width: max-content; max-width: min(520px, calc(100vw - 32px)); padding: 12px 16px; border-radius: 12px; background: #34548a; color: #fbfbfd; font: 500 13px/1.5 "Segoe UI", sans-serif; box-shadow: 0 10px 24px -10px rgba(22, 22, 30, 0.6); }
+      b { color: #a8dcf5; font-weight: 600; }
     </style>
     <div class="hint" role="note">Masuk pakai email kampus <b>NIM@ecampus.ut.ac.id</b>, contohnya 048123456@ecampus.ut.ac.id. Kalau cuma NIM, Microsoft mengira itu nomor telepon.</div>`;
   document.body.append(host);

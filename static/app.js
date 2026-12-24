@@ -178,7 +178,6 @@ const dom = {
   accountStatus: $("account-status"),
   btnTutonLogout: $("btn-tuton-logout"),
   stepper: $("stepper"),
-  stepperNav: $("stepper-nav"),
   stepWelcome: $("step-welcome"),
   historyList: $("history-list"),
   taskTypeOptions: document.querySelectorAll("[data-task-type]"),
@@ -299,10 +298,12 @@ const dom = {
 };
 
 const ICON = {
+  home: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M9 22V12h6v10"/></svg>',
+  pencil: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.38 3.62a1 1 0 0 1 3 3L7.37 18.64a2 2 0 0 1-.86.5l-2.87.84a.5.5 0 0 1-.62-.62l.84-2.87a2 2 0 0 1 .5-.86Z"/></svg>',
+  file: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/><path d="M16 13H8"/><path d="M16 17H8"/></svg>',
   check: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>',
   alert: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 8v4"/><path d="M12 16h.01"/></svg>',
   success: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="m9 12 2 2 4-4"/></svg>',
-  search: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 2v4a2 2 0 0 0 2 2h4"/><path d="M4.27 21.7A2 2 0 0 0 6 22h12a2 2 0 0 0 2-2V7l-5-5H6a2 2 0 0 0-2 2v3.3"/><circle cx="5" cy="14" r="3"/><path d="m9 18-1.5-1.5"/></svg>',
   book: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 7v14"/><path d="M3 18a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h5a4 4 0 0 1 4 4 4 4 0 0 1 4-4h5a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1h-6a3 3 0 0 0-3 3 3 3 0 0 0-3-3z"/></svg>',
   trash: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>'
 };
@@ -467,7 +468,7 @@ const UI = {
   renderStatus(dotClass, label, model, hint) {
     dom.statusBadge.replaceChildren();
     dom.statusBadge.append(el("span", `status-dot ${dotClass}`), el("span", "", label));
-    if (model) dom.statusBadge.append(el("span", "hidden md:inline font-mono text-[10px] text-ink-3", model));
+    if (model) dom.statusBadge.append(el("span", "hidden md:inline text-xs text-ink-3", model));
     dom.statusBadge.title = hint;
   },
 
@@ -483,7 +484,7 @@ const UI = {
     dom.claudeUsageLabel.textContent = windows.length ? `Jatah ${Math.max(...windows.map((w) => w.percent))}%` : "Jatah";
     const rows = windows.map((w) => {
       const row = el("div");
-      const head = el("p", "flex justify-between font-semibold text-ink mb-1");
+      const head = el("p", "flex justify-between font-bold text-ink mb-1");
       head.append(el("span", "", w.label), el("span", "tabular-nums", `${w.percent}% terpakai`));
       const bar = el("progress", "w-full h-1.5");
       bar.max = 100;
@@ -498,31 +499,36 @@ const UI = {
     dom.claudeUsageBody.replaceChildren(...rows);
   },
 
-  // ---------- Stepper ----------
+  // ---------- Rail tahap ----------
   renderStepper() {
     const steps = [
-      { kicker: "Tahap 1", label: "Masukkan soal dan mode" },
-      { kicker: "Tahap 2", label: "Kurasi sumber rujukan" },
-      { kicker: "Tahap 3", label: "Studio naskah dan cetak" }
+      { short: "Beranda", label: "Pilih jenis tugas dan riwayat", icon: ICON.home },
+      { short: "Soal", label: "Masukkan soal dan mode", icon: ICON.pencil },
+      { short: "Rujukan", label: "Kurasi sumber rujukan", icon: ICON.book },
+      { short: "Naskah", label: "Studio naskah dan cetak", icon: ICON.file }
     ];
-    dom.stepper.replaceChildren(...steps.map((item, idx) => {
-      const n = idx + 1;
+    dom.stepper.replaceChildren(...steps.map((item, n) => {
       const skipped = n === 2 && State.mode === "forum";
       const active = n === State.step;
-      const done = !active && !skipped && n <= State.maxStep;
-      const li = el("li", `step-item${active ? " is-active" : ""}${done ? " is-done" : ""}${skipped ? " is-skipped" : ""}`);
-      const btn = el("button", "step-btn");
+      // Tahap 1 butuh jenis tugas, Tahap 3 butuh naskah atau proses tulis yang sedang jalan
+      const ready = n === 0 || (State.taskType && n <= State.maxStep && (n < 3 || State.doc || State.generating));
+      const open = Boolean(!active && !skipped && ready);
+      const done = open && n > 0 && n < State.maxStep;
+      const li = el("li", `rail-item${skipped ? " is-skipped" : ""}`);
+      const btn = el("button", "rail-btn");
       btn.type = "button";
-      btn.dataset.clickable = String(done);
-      btn.disabled = !done;
+      btn.disabled = !open;
       if (active) btn.setAttribute("aria-current", "step");
-      const circle = el("span", "step-circle");
-      circle.innerHTML = done ? ICON.check : String(n);
-      const text = el("span", "step-text");
-      text.append(el("span", "step-kicker", skipped ? "Dilewati" : item.kicker), el("span", "step-label", item.label));
-      btn.append(circle, text);
-      btn.setAttribute("aria-label", `${item.kicker}: ${item.label}${done ? ", selesai, klik untuk membuka" : skipped ? ", dilewati untuk jalur forum" : ""}`);
-      if (done) btn.addEventListener("click", () => goStep(n));
+      btn.innerHTML = item.icon;
+      btn.append(el("span", "", item.short));
+      if (done) {
+        const check = el("span", "rail-check");
+        check.innerHTML = ICON.check;
+        btn.append(check);
+      }
+      btn.title = skipped ? "Dilewati untuk jalur forum" : item.label;
+      btn.setAttribute("aria-label", `${item.short}: ${item.label}${done ? ", selesai" : ""}${skipped ? ", dilewati untuk jalur forum" : ""}`);
+      if (open) btn.addEventListener("click", () => goStep(n));
       li.append(btn);
       return li;
     }));
@@ -531,10 +537,9 @@ const UI = {
   showStep(n) {
     const isWelcome = n === 0;
     dom.stepWelcome.classList.toggle("hidden", !isWelcome);
-    dom.stepperNav.classList.toggle("hidden", isWelcome);
     dom.steps.forEach((section, idx) => section.classList.toggle("hidden", isWelcome || idx + 1 !== n));
     if (isWelcome) UI.renderWelcome();
-    else UI.renderStepper();
+    UI.renderStepper();
     window.scrollTo({ top: 0, behavior: "smooth" });
   },
 
@@ -565,17 +570,20 @@ const UI = {
 
   renderHistory() {
     if (!State.history.length) {
-      dom.historyList.replaceChildren(el("p", "text-xs text-ink-3 leading-relaxed", "Belum ada naskah. Setiap naskah yang selesai ditulis otomatis tersimpan di sini."));
+      const empty = el("div", "empty-state");
+      empty.innerHTML = '<img src="/static/img/cat-empty.webp" alt="" width="88" height="88">';
+      empty.append(el("p", "text-sm font-bold", "Belum ada naskah"), el("p", "text-xs text-ink-2 mt-1", "Setiap naskah yang selesai ditulis otomatis tersimpan di sini."));
+      dom.historyList.replaceChildren(empty);
       return;
     }
-    const list = el("ul", "welcome-list max-h-80 overflow-y-auto");
+    const list = el("ul", "panel home-list !p-0 overflow-hidden");
     list.append(...State.history.map((task) => {
       const type = TASK_TYPES[task.task_type];
       const date = new Date(task.saved_at * 1000).toLocaleString("id-ID", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" });
       const meta = [task.course_name, type && type.label, `${formatNumber(task.word_count)} kata`, date].filter(Boolean).join(" · ");
-      const btn = el("button", "w-full text-left rounded-xl border border-line bg-card hover:bg-subtle px-4 py-3");
+      const btn = el("button", "home-row !block !py-3");
       btn.type = "button";
-      btn.append(el("span", "block text-sm font-semibold text-ink truncate", task.title), el("span", "block text-[11px] text-ink-3 mt-0.5", meta));
+      btn.append(el("span", "block text-sm font-bold text-ink truncate", task.title), el("span", "block text-xs text-ink-3 mt-0.5", meta));
       btn.addEventListener("click", () => openHistoryTask(task));
       const li = el("li");
       li.append(btn);
@@ -638,7 +646,7 @@ const UI = {
       if (index % 2 === 1) {
         figures += 1;
         const details = el("details", "ml-7 my-2 rounded-xl border border-line bg-subtle text-xs");
-        const summary = el("summary", "cursor-pointer select-none px-3 py-2 font-semibold text-ink-2 rounded-xl", `Gambar ${figures} terbaca, buka untuk lihat isinya`);
+        const summary = el("summary", "cursor-pointer select-none px-3 py-2 font-bold text-ink-2 rounded-xl", `Gambar ${figures} terbaca, buka untuk lihat isinya`);
         details.append(summary, el("p", "px-3 pb-3 leading-relaxed text-ink-2 whitespace-pre-line", part.replace(/^\[Gambar:\s*/, "").replace(/\]$/, "")));
         dom.questionPreviewBody.append(details);
         return;
@@ -653,7 +661,7 @@ const UI = {
           row.append(el("span", "w-6 shrink-0 font-bold tabular-nums", `${item[1]}.`), el("span", "", item[2]));
         } else if (option) {
           row.className = "flex gap-2 pl-8 text-ink-2";
-          row.append(el("span", "w-5 shrink-0 font-semibold", `${option[1]}.`), el("span", "", option[2]));
+          row.append(el("span", "w-5 shrink-0 font-bold", `${option[1]}.`), el("span", "", option[2]));
         } else {
           row.className = "text-ink-2";
           row.textContent = line;
@@ -805,6 +813,8 @@ const UI = {
     const isBahan = State.mode === "bahan";
     dom.panelBahan.classList.toggle("hidden", !isBahan);
     dom.panelJurnal.classList.toggle("hidden", isBahan);
+    $("side-bahan").classList.toggle("hidden", !isBahan);
+    $("side-jurnal").classList.toggle("hidden", isBahan);
     dom.step2Title.textContent = isBahan ? "Studio bahan bacaan dosen" : "Kurasi jurnal ilmiah terbuka";
     dom.step2Lede.textContent = isBahan
       ? "Unggah naskah yang diberikan dosen, lengkapi keterangannya, lalu periksa potongan teks yang akan dibaca saat menyusun jawaban."
@@ -823,6 +833,10 @@ const UI = {
     const isBahan = State.mode === "bahan";
     const count = isBahan ? State.materials.length : State.selectedPaperIds.size;
     dom.selectedCount.textContent = String(count);
+    const picked = State.papers.filter((p) => State.selectedPaperIds.has(p.id));
+    $("selected-papers").replaceChildren(...(picked.length
+      ? picked.map((p) => el("li", "text-sm font-bold leading-snug px-3 py-2 rounded-xl bg-subtle", p.title))
+      : [el("li", "text-xs text-ink-2 leading-relaxed", "Centang artikel di daftar, judulnya muncul di sini.")]));
     dom.selectedHint.textContent = isBahan
       ? (count ? `${count} bahan siap dibaca` : "Simpan minimal satu bahan, atau isi formulir lalu langsung tulis")
       : (count ? `${count} rujukan terpilih untuk disitir` : "Belum ada rujukan dicentang, naskah ditulis tanpa sitasi jurnal");
@@ -835,12 +849,12 @@ const UI = {
 
   renderPapersEmpty(message, query) {
     const box = el("li", "empty-state");
-    box.innerHTML = ICON.search;
+    box.innerHTML = '<img src="/static/img/cat-empty.webp" alt="" width="88" height="88">';
     box.append(
       el("p", "text-sm font-bold", "Belum ada artikel yang cocok"),
       el("p", "text-xs text-ink-2 mt-1 max-w-md mx-auto", message || "Coba kata kunci yang lebih ringkas, atau masukkan DOI jika sudah punya artikel tertentu.")
     );
-    if (query) box.append(el("p", "text-[11px] text-ink-3 mt-3", `Kata kunci yang diproses: ${query}`));
+    if (query) box.append(el("p", "text-xs text-ink-3 mt-3", `Kata kunci yang diproses: ${query}`));
     dom.papersList.replaceChildren(box);
   },
 
@@ -858,7 +872,7 @@ const UI = {
       const body = el("div", "flex-1 min-w-0");
       const meta = el("div", "flex flex-wrap items-center gap-2 mb-1.5");
       meta.append(el("span", "count-badge", paper.year ? String(paper.year) : "t.t."));
-      if (paper.venue) meta.append(el("span", "text-[11px] font-semibold text-ink-2 truncate max-w-[22rem]", paper.venue));
+      if (paper.venue) meta.append(el("span", "text-xs font-bold text-ink-2 truncate max-w-[22rem]", paper.venue));
       const oa = el("span", "oa-badge", paper.is_ut_bmp ? "Modul UT" : "Akses terbuka");
       meta.append(oa);
 
@@ -925,12 +939,12 @@ const UI = {
       const li = el("li", "flex gap-3 p-3 rounded-xl border border-line bg-subtle");
       const body = el("div", "min-w-0");
       // Label halaman asli dipakai model untuk sitasi hlm., jadi ditampilkan supaya bisa dicek
-      if (chunk.label) body.append(el("p", "text-[11px] font-semibold text-ink-3 mb-1 tabular-nums", chunk.label));
+      if (chunk.label) body.append(el("p", "text-xs font-bold text-ink-3 mb-1 tabular-nums", chunk.label));
       body.append(el("p", "text-xs leading-relaxed text-ink-2 line-clamp-3", chunk.text));
-      li.append(el("span", "font-serif italic text-ink-3 text-sm w-6 shrink-0 tabular-nums", String(i + 1).padStart(2, "0")), body);
+      li.append(el("span", "font-bold text-ink-3 text-xs w-5 shrink-0 tabular-nums", String(i + 1).padStart(2, "0")), body);
       return li;
     });
-    if (chunks.length > 6) shown.push(el("li", "text-[11px] text-ink-3 pl-9", `dan ${chunks.length - 6} bagian lainnya ikut dibaca`));
+    if (chunks.length > 6) shown.push(el("li", "text-xs text-ink-3 pl-8", `dan ${chunks.length - 6} bagian lainnya ikut dibaca`));
     dom.materialChunks.replaceChildren(...shown);
   },
 
@@ -944,7 +958,7 @@ const UI = {
       const body = el("div", "flex-1 min-w-0");
       body.append(el("p", "text-xs font-bold text-ok-text truncate", m.title));
       const meta = [(m.authors || []).join(", "), m.year].filter(Boolean).join(", ");
-      if (meta) body.append(el("p", "text-[11px] text-ok-text opacity-80 truncate", meta));
+      if (meta) body.append(el("p", "text-xs text-ok-text opacity-80 truncate", meta));
       const remove = el("button", "btn btn-ghost p-1.5 shrink-0");
       remove.type = "button";
       remove.innerHTML = ICON.trash;
@@ -967,17 +981,17 @@ const UI = {
     const wrap = el("div", "p-3 rounded-xl border border-ok-line bg-ok-bg text-xs text-ok-text");
     if (data.exact) {
       const row = el("div", "flex items-center justify-between gap-2 flex-wrap");
-      const info = el("p", "font-semibold", `Terdeteksi modul resmi UT: ${data.course.kode} ${data.course.nama}, ${data.course.edisi}`);
-      const btn = el("button", "btn btn-primary px-3 py-1.5 text-[11px]", "Pakai judul resmi");
+      const info = el("p", "font-bold", `Terdeteksi modul resmi UT: ${data.course.kode} ${data.course.nama}, ${data.course.edisi}`);
+      const btn = el("button", "btn btn-primary px-3 py-1.5 text-xs", "Pakai judul resmi");
       btn.type = "button";
       btn.addEventListener("click", () => onApply(data.course));
       row.append(info, btn);
       wrap.append(row);
     } else {
-      wrap.append(el("p", "font-semibold mb-2", "Mata kuliah UT yang mirip:"));
+      wrap.append(el("p", "font-bold mb-2", "Mata kuliah UT yang mirip:"));
       const pills = el("div", "flex flex-wrap gap-1.5");
       data.suggestions.forEach((s) => {
-        const pill = el("button", "btn btn-secondary px-2.5 py-1 text-[11px]", `${s.kode} ${s.nama}`);
+        const pill = el("button", "btn btn-secondary px-2.5 py-1 text-xs", `${s.kode} ${s.nama}`);
         pill.type = "button";
         pill.addEventListener("click", () => onApply(s));
         pills.append(pill);
@@ -1025,12 +1039,12 @@ const UI = {
       const badges = el("div", "flex flex-wrap items-center gap-2 mb-1.5");
       badges.append(el("span", ev.has_full_pdf ? "oa-badge" : "count-badge", ev.has_full_pdf ? "Teks lengkap terbaca" : "Abstrak dan metadata"));
       if (ev.citation_count > 0) badges.append(el("span", "count-badge", `${ev.citation_count} kali disitir`));
-      badges.append(el("span", "text-[11px] text-ink-3", [ev.venue, ev.year || "t.t."].filter(Boolean).join(", ")));
+      badges.append(el("span", "text-xs text-ink-3", [ev.venue, ev.year || "t.t."].filter(Boolean).join(", ")));
       item.append(badges, el("p", "text-sm font-bold leading-snug", ev.title), el("p", "text-xs text-ink-2 mt-0.5", ev.authors));
       (ev.snippets || []).forEach((sn) => {
-        const quote = el("blockquote", "mt-2 pl-3 border-l-2 border-edge text-xs leading-relaxed text-ink-2");
+        const quote = el("blockquote", "mt-2 text-xs leading-relaxed text-ink-2");
         const where = typeof sn.page === "number" ? `Hlm. ${sn.page}` : sn.page;
-        quote.append(el("span", "font-semibold text-ink", `${where}. `), document.createTextNode(sn.text));
+        quote.append(el("span", "font-bold text-ink", `${where}. `), document.createTextNode(sn.text));
         item.append(quote);
       });
       return item;
@@ -1175,7 +1189,7 @@ const UI = {
       }
       if (data.doi) {
         li.append(document.createTextNode(" "));
-        const a = el("a", "underline text-stone-600 dark:text-stone-300 hover:text-stone-900 dark:hover:text-stone-100", data.doi);
+        const a = el("a", "underline", data.doi);
         a.href = data.doi;
         a.target = "_blank";
         a.rel = "noopener noreferrer";
@@ -1204,7 +1218,7 @@ const UI = {
     contentInput.value = sec.content;
     contentInput.rows = Math.min(24, Math.max(6, Math.ceil(sec.content.length / 90) + sec.content.split("\n").length));
     contentInput.setAttribute("aria-label", "Isi bagian");
-    const meta = el("span", "font-sans text-[11px] text-stone-500 tabular-nums");
+    const meta = el("span", "font-sans text-xs text-[#565c78] tabular-nums");
     const updateMeta = () => { meta.textContent = `${countWords(contentInput.value)} kata`; };
     contentInput.addEventListener("input", updateMeta);
     updateMeta();
@@ -1377,7 +1391,7 @@ async function lookupPublicationInfo() {
     UI.renderMaterialMeta();
     const facts = [data.author, data.year, data.venue].filter(Boolean).join(" · ");
     const children = [
-      el("p", "font-semibold text-ink", facts),
+      el("p", "font-bold text-ink", facts),
       el("p", "mt-1", data.note),
       el("p", "mt-1 text-ink-3", filled.length
         ? `Terisi otomatis: ${filled.join(", ")}. Cek dulu sebelum simpan, hasil pencarian bisa meleset.`
@@ -1393,7 +1407,7 @@ async function lookupPublicationInfo() {
       li.append(a);
       list.append(li);
     });
-    children.push(el("p", "mt-2 font-semibold text-ink-3", "Sumber"), list);
+    children.push(el("p", "mt-2 font-bold text-ink-3", "Sumber"), list);
     box.replaceChildren(...children);
   } catch (err) {
     box.replaceChildren(el("p", "text-danger-text", err.message || "Pencarian gagal. Isi tahun manual dulu."));
@@ -2184,14 +2198,14 @@ function renderSavedModulesCards() {
 
     const metaParts = [(m.authors || []).join(", "), m.year, m.venue].filter(Boolean);
     if (metaParts.length) {
-      info.append(el("p", "text-[11px] text-ink-3 mt-0.5 truncate", metaParts.join(" · ")));
+      info.append(el("p", "text-xs text-ink-3 mt-0.5 truncate", metaParts.join(" · ")));
     }
 
-    const stats = el("p", "text-[11px] font-mono text-ink-2 mt-1", `${m.chunk_count} bagian · ${formatNumber(m.char_count)} karakter`);
+    const stats = el("p", "text-xs text-ink-2 mt-1", `${m.chunk_count} bagian · ${formatNumber(m.char_count)} karakter`);
     info.append(stats);
 
     if (m.abstract) {
-      info.append(el("p", "text-[11px] text-ink-3 line-clamp-2 mt-1.5 leading-relaxed", m.abstract));
+      info.append(el("p", "text-xs text-ink-3 line-clamp-2 mt-1.5 leading-relaxed", m.abstract.replaceAll("**", "")));
     }
 
     const btnWrapper = el("div", "shrink-0 pt-0.5");
@@ -2610,7 +2624,7 @@ async function rewriteSection(article, index, options) {
     return bar;
   });
   const name = State.engine === "claude" ? "Claude" : "Gemini";
-  const status = el("p", "doc-error !text-stone-500", target ? `${name} sedang menulis ulang paragraf ${paragraph + 1}` : `${name} sedang menulis ulang bagian ini`);
+  const status = el("p", "doc-error !text-[#565c78]", target ? `${name} sedang menulis ulang paragraf ${paragraph + 1}` : `${name} sedang menulis ulang bagian ini`);
   status.setAttribute("role", "status");
   // Satu paragraf: hanya paragraf itu yang diganti kerangka, paragraf lain tetap terbaca
   if (target) target.replaceWith(...skeleton, status);
@@ -2801,8 +2815,6 @@ function applyTheme(isDark) {
 // Shell desktop Electron: header aplikasi jadi title bar, tombol jendela native menimpa ujung kanannya
 function enableDesktopChrome() {
   document.documentElement.classList.add("is-desktop");
-  const inner = $("app-header-inner");
-  inner.classList.remove("max-w-6xl", "mx-auto");
 }
 
 // =====================================================================

@@ -7,7 +7,7 @@ Dokumen ini adalah instruksi operasional resmi dan kontrak kerja untuk Claude sa
 ## 1. Identitas Proyek dan Lingkungan Kerja
 - **Nama Aplikasi:** Asisten Tugas Citra (ATC)
 - **Bentuk Aplikasi:** Aplikasi desktop Windows dengan shell Electron di folder `desktop/`. Electron menjalankan backend `run_app.py` sebagai proses terpisah, versi rilis memakai `AsistenTugasCitraServer.exe` hasil PyInstaller onedir. Build installer: `cd desktop && npm run dist`. Versi rilis membaca `.env` dari `%LOCALAPPDATA%\AsistenTugasCitra\.env`, versi dev dari root proyek.
-- **Frontend Stack:** Single Page Application berbasis HTML semantik di `static/index.html`, Tailwind CSS via CDN, font Plus Jakarta Sans dan Newsreader serif, serta Vanilla JavaScript di `static/app.js`.
+- **Frontend Stack:** Single Page Application berbasis HTML semantik di `static/index.html`, Tailwind CSS via CDN, font Nunito lokal untuk UI dan Newsreader serif untuk lembar naskah, serta Vanilla JavaScript di `static/app.js`.
 - **Backend Stack:** FastAPI lokal di `127.0.0.1` dengan Python 3.11+.
 - **Penyimpanan Profil Webview:** Profil dan `localStorage` tersimpan permanen di `%LOCALAPPDATA%\AsistenTugasCitra\electron`.
 
@@ -16,7 +16,7 @@ Dokumen ini adalah instruksi operasional resmi dan kontrak kerja untuk Claude sa
 ## 2. Kitab Suci Utama (Single Source of Truth)
 Sebelum menulis satu baris kode pun, Claude WAJIB membaca dan mematuhi dua dokumen berikut:
 1. `plans/bahan-bacaan-dosen.md`: Cetak biru arsitektur tiga jalur tugas, spesifikasi endpoint, desain antarmuka menyeluruh (Academic Studio Modern), dan checklist pengerjaan.
-2. `DESIGN.md`: Aturan token desain tiga lapis (Stone, Emerald, Status, Semantic, Component tokens), tipografi, dan kontras WCAG.
+2. `DESIGN.md`: Token warna Tokyo Light dan Tokyo Night dari gcnet, tata letak tiga panel, tipografi, dan kontras WCAG. Kalau arahan visual di `plans/` berbeda, `DESIGN.md` yang menang.
 
 ---
 

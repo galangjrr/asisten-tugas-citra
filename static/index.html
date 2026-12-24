@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="description" content="Asisten Tugas Citra menyusun jawaban forum, analisis bahan dosen, dan makalah berbasis jurnal terbuka dengan sitasi nyata.">
   <title>Asisten Tugas Citra</title>
-  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%231c1917'/%3E%3Cpath d='M10 22V12a2 2 0 0 1 2-2h8M10 16h7' stroke='%23fafaf9' stroke-width='2.4' fill='none' stroke-linecap='round'/%3E%3C/svg%3E">
+  <link rel="icon" href="/static/brand/logo-mark.svg" type="image/svg+xml">
   <script src="https://cdn.tailwindcss.com"></script>
   <script>
     tailwind.config = {
@@ -13,9 +13,10 @@
       theme: {
         extend: {
           fontFamily: {
-            sans: ['"Plus Jakarta Sans"', 'system-ui', 'sans-serif'],
+            sans: ['Nunito', '"Segoe UI"', 'system-ui', 'sans-serif'],
             serif: ['Newsreader', 'Georgia', 'serif']
           },
+          borderRadius: { lg: '6px', xl: '7px', '2xl': '10px' },
           colors: {
             canvas: 'var(--color-canvas-bg)',
             card: 'var(--color-surface-card)',
@@ -34,9 +35,9 @@
               fg: 'var(--color-accent-primary-fg)'
             },
             ok: {
-              bg: 'var(--color-emerald-bg)',
-              line: 'var(--color-emerald-border)',
-              text: 'var(--color-emerald-text)'
+              bg: 'var(--color-ok-bg)',
+              line: 'var(--color-ok-border)',
+              text: 'var(--color-ok-text)'
             },
             danger: {
               bg: 'var(--color-danger-bg)',
@@ -50,25 +51,30 @@
   </script>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;0,6..72,600;0,6..72,700;1,6..72,400&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;0,6..72,600;0,6..72,700;1,6..72,400&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="/static/theme.css">
 </head>
-<body class="bg-canvas text-ink font-sans min-h-screen flex flex-col antialiased">
+<body class="bg-canvas text-ink font-sans antialiased">
 
   <a href="#main" class="skip-link">Lompat ke isi utama</a>
 
+  <!-- Rail kiri: navigasi tahap diisi app.js setiap pindah tahap -->
+  <nav id="stepper-nav" class="rail" aria-label="Tahap pengerjaan">
+    <div class="rail-logo desktop-drag"><img src="/static/brand/logo-mark.svg" alt="" width="36" height="36"></div>
+    <ol id="stepper" class="rail-steps"></ol>
+        <button id="btn-toggle-theme" type="button" class="theme-toggle" aria-label="Ganti tema terang atau gelap" title="Ganti tema">
+          <svg class="theme-icon theme-icon-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>
+          <svg class="theme-icon theme-icon-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>
+        </button>
+  </nav>
+
+  <div>
   <!-- Header: di shell desktop Electron, header ini sekaligus jadi title bar -->
-  <header class="app-header sticky top-0 z-30 border-b border-line">
-    <div id="app-header-inner" class="max-w-6xl mx-auto pl-5 pr-5 h-14 flex items-center">
-      <div class="flex items-center gap-3 desktop-drag">
-        <div class="brand-mark" aria-hidden="true">ATC</div>
-        <div class="hidden sm:block leading-tight whitespace-nowrap">
-          <p class="text-[13px] font-bold tracking-tight">Asisten Tugas Citra</p>
-          <p class="text-[11px] text-ink-3 font-medium">Studio naskah akademik</p>
-        </div>
-      </div>
+  <header class="app-header">
+    <div id="app-header-inner" class="px-5 h-14 flex items-center">
+      <p class="hidden md:block text-[15px] font-extrabold whitespace-nowrap desktop-drag">Asisten Tugas Citra</p>
       <div class="flex-1 self-stretch desktop-drag" aria-hidden="true"></div>
-      <div class="flex items-center gap-2">
+      <div class="flex items-center gap-2 min-w-0">
         <!-- Mata kuliah muncul setelah kodenya dikenali katalog, atau namanya diisi -->
         <p id="course-pill" class="course-pill hidden" aria-live="polite">
           <span id="course-pill-code" class="course-pill-code"></span>
@@ -80,13 +86,13 @@
           <summary class="account-chip" aria-label="Akun Tuton">
             <span id="account-avatar" class="account-avatar" aria-hidden="true"></span>
             <span class="hidden md:block min-w-0 leading-tight text-left">
-              <span id="account-name" class="block text-[12px] font-semibold truncate max-w-[11rem]"></span>
-              <span id="account-meta" class="block text-[10.5px] text-ink-3 tabular-nums truncate max-w-[11rem]"></span>
+              <span id="account-name" class="block text-[12px] font-bold truncate max-w-[9rem]"></span>
+              <span id="account-meta" class="block text-xs text-ink-3 tabular-nums truncate max-w-[9rem]"></span>
             </span>
           </summary>
           <div class="account-pop">
-            <p class="flex items-center gap-2 px-3 pt-2 pb-2.5 text-[11px] text-ink-2 border-b border-line">
-              <span id="account-dot" class="status-dot bg-stone-400" aria-hidden="true"></span>
+            <p class="flex items-center gap-2 px-3 pt-2 pb-2.5 text-xs text-ink-2 border-b border-line">
+              <span id="account-dot" class="status-dot" aria-hidden="true"></span>
               <span id="account-status"></span>
             </p>
             <a href="https://elearning.ut.ac.id/" target="_blank" rel="noopener" class="account-item">Buka Tuton</a>
@@ -122,124 +128,96 @@
                 </select>
               </div>
             </div>
-            <div id="claude-usage-body" class="space-y-3 text-[11px] text-ink-2" aria-live="polite"></div>
+            <div id="claude-usage-body" class="space-y-3 text-xs text-ink-2" aria-live="polite"></div>
             <button type="button" id="btn-claude-usage" class="btn btn-secondary mt-4 w-full px-3 py-1.5 text-xs">Cek sekarang</button>
           </div>
         </details>
 
         <div id="api-status-badge" role="status" aria-live="polite" class="status-badge">
-          <span class="status-dot bg-stone-400"></span>
+          <span class="status-dot"></span>
           <span>Memeriksa Gemini</span>
         </div>
-        <button id="btn-toggle-theme" type="button" class="theme-toggle" aria-label="Ganti tema terang atau gelap" title="Ganti tema">
-          <svg class="theme-icon theme-icon-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>
-          <svg class="theme-icon theme-icon-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>
-        </button>
       </div>
     </div>
   </header>
 
-  <main id="main" class="flex-1 w-full max-w-6xl mx-auto px-5 pt-8 pb-16">
+  <main id="main">
+    <div id="global-alert" class="hidden mx-5 mt-5" role="alert"></div>
 
-    <!-- Stepper timeline tiga tahap. Diisi ulang oleh app.js setiap pindah tahap. -->
-    <nav id="stepper-nav" aria-label="Tahap pengerjaan" class="mb-10 hidden">
-      <ol id="stepper" class="stepper"></ol>
-    </nav>
-
-    <div id="global-alert" class="hidden mb-6" role="alert"></div>
-
-    <!-- ===================== LAYAR SAMBUTAN ===================== -->
-    <section id="step-welcome" aria-labelledby="welcome-title" class="step-panel">
-      <div class="grid lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] gap-8 lg:gap-16 items-start max-w-5xl">
-        <header class="lg:sticky lg:top-24 lg:pt-2">
-          <p class="eyebrow">Sebelum mulai</p>
-          <h1 id="welcome-title" class="display-title">Mulai dari jenis tugasnya</h1>
-          <p class="lede">Pilihan ini menyiapkan perkakas yang pas. Mahasiswa UT dapat jalan pintas ke Tuton dan Ruang Baca Virtual, mahasiswa kampus lain dapat tampilan bersih dan naskah tanpa istilah UT.</p>
-          <p class="mt-5 text-xs text-ink-3">Bisa diganti kapan saja lewat tombol Ganti di Tahap 1.</p>
-        </header>
-
-        <div class="space-y-7">
-          <div role="group" aria-labelledby="welcome-group-ut">
-            <h2 id="welcome-group-ut" class="welcome-group">Universitas Terbuka</h2>
-            <ul class="welcome-list">
-            <li>
-              <button type="button" class="welcome-option welcome-option-ut" data-task-type="ut-diskusi">
-                <span class="welcome-option-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg></span>
-                <span class="min-w-0 flex-1">
-                  <span class="welcome-option-title">Diskusi forum Tuton</span>
-                  <span class="welcome-option-desc">Tanggapan opini yang mengalir untuk diskusi mingguan. Bisa langsung disusun ke kolom balasan Tuton tanpa ikut terkirim.</span>
-                  <span class="welcome-option-meta">Jalur forum, tanpa pencarian jurnal</span>
-                </span>
-                <span class="welcome-option-last">Terakhir dipakai</span>
-                <svg class="welcome-option-arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg>
-              </button>
-            </li>
-            <li>
-              <button type="button" class="welcome-option welcome-option-ut" data-task-type="ut-tugas">
-                <span class="welcome-option-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1-2.5-2.5Z"/><path d="M8 7h8"/><path d="M8 11h8"/></svg></span>
-                <span class="min-w-0 flex-1">
-                  <span class="welcome-option-title">Tugas tutorial 1, 2, dan 3</span>
-                  <span class="welcome-option-desc">Jawaban per nomor yang bersandar pada modul BMP, lengkap dengan jepret Ruang Baca Virtual dan berkas Word atau PDF siap unggah.</span>
-                  <span class="welcome-option-meta">Jalur bahan dosen atau modul</span>
-                </span>
-                <span class="welcome-option-last">Terakhir dipakai</span>
-                <svg class="welcome-option-arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg>
-              </button>
-            </li>
+    <!-- ===================== BERANDA ===================== -->
+    <section id="step-welcome" aria-labelledby="welcome-title" class="home">
+      <header class="hero">
+        <div class="hero-text">
+          <h1 id="welcome-title" class="display-title">Mau ngerjain tugas apa hari ini?</h1>
+          <p class="lede">Pilih jenis tugasnya, nanti perkakas dan gaya bahasanya disiapkan. Bisa diganti kapan saja.</p>
+        </div>
+      </header>
+      <div class="home-grid">
+        <div class="space-y-6">
+          <section aria-labelledby="welcome-group-ut">
+            <h2 id="welcome-group-ut" class="side-title mb-2">Universitas Terbuka</h2>
+            <ul class="panel home-list !p-0 overflow-hidden">
+              <li>
+                <button type="button" class="home-row" data-task-type="ut-diskusi">
+                  <span class="home-row-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg></span>
+                  <span class="min-w-0 flex-1">
+                    <span class="home-row-title">Diskusi forum Tuton</span>
+                    <span class="home-row-desc">Tanggapan opini untuk diskusi mingguan. Bisa langsung disusun ke kolom balasan Tuton tanpa ikut terkirim.</span>
+                  </span>
+                  <span class="home-row-last ok-chip">Terakhir dipakai</span>
+                  <svg class="home-row-arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg>
+                </button>
+              </li>
+              <li>
+                <button type="button" class="home-row" data-task-type="ut-tugas">
+                  <span class="home-row-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1-2.5-2.5Z"/><path d="M8 7h8"/><path d="M8 11h8"/></svg></span>
+                  <span class="min-w-0 flex-1">
+                    <span class="home-row-title">Tugas tutorial 1, 2, dan 3</span>
+                    <span class="home-row-desc">Jawaban per nomor dari modul BMP, lengkap dengan jepret Ruang Baca Virtual dan berkas siap unggah.</span>
+                  </span>
+                  <span class="home-row-last ok-chip">Terakhir dipakai</span>
+                  <svg class="home-row-arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg>
+                </button>
+              </li>
             </ul>
-          </div>
-          <div role="group" aria-labelledby="welcome-group-umum">
-            <h2 id="welcome-group-umum" class="welcome-group">Kampus lain</h2>
-            <ul class="welcome-list">
-            <li>
-              <button type="button" class="welcome-option" data-task-type="umum">
-                <span class="welcome-option-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M22 10v6M2 10l10-5 10 5-10 5z"/><path d="M6 12v5c3 3 9 3 12 0v-5"/></svg></span>
-                <span class="min-w-0 flex-1">
-                  <span class="welcome-option-title">Tugas kuliah umum</span>
-                  <span class="welcome-option-desc">Soal dari LMS mana saja. Bedah bahan bacaan dosen atau cari jurnal OpenAlex, dan naskahnya bebas dari istilah UT.</span>
-                  <span class="welcome-option-meta">Jalur bahan dosen, bisa diganti ke jurnal</span>
-                </span>
-                <span class="welcome-option-last">Terakhir dipakai</span>
-                <svg class="welcome-option-arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg>
-              </button>
-            </li>
+          </section>
+          <section aria-labelledby="welcome-group-umum">
+            <h2 id="welcome-group-umum" class="side-title mb-2">Kampus lain</h2>
+            <ul class="panel home-list !p-0 overflow-hidden">
+              <li>
+                <button type="button" class="home-row" data-task-type="umum">
+                  <span class="home-row-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M22 10v6M2 10l10-5 10 5-10 5z"/><path d="M6 12v5c3 3 9 3 12 0v-5"/></svg></span>
+                  <span class="min-w-0 flex-1">
+                    <span class="home-row-title">Tugas kuliah umum</span>
+                    <span class="home-row-desc">Soal dari LMS mana saja. Pakai bahan bacaan dosen atau jurnal OpenAlex, tanpa istilah UT.</span>
+                  </span>
+                  <span class="home-row-last ok-chip">Terakhir dipakai</span>
+                  <svg class="home-row-arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg>
+                </button>
+              </li>
             </ul>
-          </div>
-          <section aria-labelledby="history-title">
-            <h2 id="history-title" class="welcome-group">Riwayat tugas</h2>
-            <div id="history-list" aria-live="polite"></div>
           </section>
         </div>
+        <section aria-labelledby="history-title">
+          <h2 id="history-title" class="side-title mb-2">Riwayat tugas</h2>
+          <div id="history-list" aria-live="polite"></div>
+        </section>
       </div>
     </section>
 
     <!-- ===================== TAHAP 1 ===================== -->
-    <section id="step-1" aria-labelledby="step-1-title" class="step-panel hidden">
-      <!-- Jenis tugas aktif dari layar sambutan, dengan jalan kembali untuk menggantinya -->
-      <div id="active-task-bar" class="mb-6 flex items-center justify-between gap-3 rounded-xl border border-line bg-subtle pl-4 pr-1.5 py-1.5">
-        <p class="min-w-0 truncate text-xs text-ink-2">
-          <span class="text-ink-3">Jenis tugas</span>
-          <strong id="active-task-label" class="ml-1 font-semibold text-ink">Tugas tutorial UT</strong><span id="active-task-hint" class="hidden sm:inline"></span>
-        </p>
-        <button type="button" id="btn-change-task-type" class="btn btn-ghost px-3 py-1.5 text-xs" aria-label="Ganti jenis tugas">Ganti</button>
-      </div>
-
-      <header class="mb-8 max-w-3xl">
-        <p class="eyebrow">Tahap 1 dari 3</p>
-        <h1 id="step-1-title" class="display-title">Tugas apa yang mau dikerjakan hari ini?</h1>
-        <p class="lede">Masukkan soal dari dosen, pilih jalur pengerjaan, lalu biarkan studio menyiapkan rujukan dan naskahnya.</p>
-      </header>
-
-      <form id="form-task" novalidate class="grid lg:grid-cols-[minmax(0,1fr)_20rem] gap-6 items-start">
-        <div class="space-y-6 min-w-0">
-
-          <!-- Seksi 1: Soal -->
-          <section class="panel" aria-labelledby="sec-question-title">
-            <div class="panel-head">
-              <div>
-                <h2 id="sec-question-title" class="panel-title"><span class="sec-num">01</span>Soal tugas</h2>
-                <p class="panel-sub">Ketik langsung atau unggah lembar soal. Rubrik dosen dipisahkan otomatis.</p>
-              </div>
+    <section id="step-1" aria-labelledby="step-1-title" class="hidden">
+      <form id="form-task" novalidate class="workspace">
+        <div class="pane">
+          <header class="pane-head">
+            <div class="min-w-0">
+              <h1 id="step-1-title" class="display-title">Soal tugas</h1>
+              <!-- Jenis tugas aktif dari beranda, dengan jalan kembali untuk menggantinya -->
+              <p class="lede">
+                <strong id="active-task-label" class="font-bold text-ink">Tugas tutorial UT</strong><span id="active-task-hint"></span>.
+                <button type="button" id="btn-change-task-type" class="abstract-toggle" aria-label="Ganti jenis tugas">Ganti</button>
+              </p>
+            </div>
               <div role="tablist" aria-label="Cara memasukkan soal" class="seg">
                 <button type="button" role="tab" id="tab-type" aria-controls="panel-type" aria-selected="true" class="seg-btn">
                   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.38 3.62a1 1 0 0 1 3 3L7.37 18.64a2 2 0 0 1-.86.5l-2.87.84a.5.5 0 0 1-.62-.62l.84-2.87a2 2 0 0 1 .5-.86Z"/></svg>
@@ -250,13 +228,13 @@
                   Unggah berkas soal
                 </button>
               </div>
-            </div>
-
+          </header>
+          <div>
             <div id="panel-type" role="tabpanel" aria-labelledby="tab-type">
               <label for="input-topic" class="sr-only">Teks soal tugas</label>
               <textarea id="input-topic" rows="9" spellcheck="false" class="field question-field"
                 placeholder="Tempel soal di sini. Satu nomor per baris, misalnya&#10;1. Jelaskan konsep segmentasi pasar menurut Kotler.&#10;2. Berikan contoh penerapannya pada UMKM."></textarea>
-              <div class="mt-2 flex items-center justify-between gap-3 text-[11px] text-ink-3">
+              <div class="mt-2 flex items-center justify-between gap-3 text-xs text-ink-3">
                 <span id="draft-status" aria-live="polite"></span>
                 <span id="question-type-meta" class="tabular-nums"></span>
               </div>
@@ -264,17 +242,17 @@
 
             <div id="panel-upload" role="tabpanel" aria-labelledby="tab-upload" class="hidden">
               <input type="file" id="upload-question-file" accept=".docx,.pdf,.txt,.png,.jpg,.jpeg,.webp" class="sr-only" tabindex="-1" aria-hidden="true">
-              <button type="button" id="question-dropzone" class="dropzone">
+              <button type="button" id="question-dropzone" class="dropzone dropzone-tall">
                 <span class="dropzone-icon" aria-hidden="true">
                   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/><path d="M12 18v-6"/><path d="m9 15 3-3 3 3"/></svg>
                 </span>
-                <span class="block text-sm font-semibold text-ink">Seret lembar soal ke sini</span>
+                <span class="block text-sm font-bold text-ink">Seret lembar soal ke sini</span>
                 <span class="block text-xs text-ink-2 mt-1">PDF, Word .docx, TXT, atau screenshot PNG dan JPG. Bisa juga tempel gambar dengan Ctrl+V.</span>
                 <span class="btn btn-primary mt-5 px-5 py-2.5 text-xs pointer-events-none">Pilih berkas soal</span>
               </button>
 
               <div id="question-uploading" class="hidden rounded-2xl border border-line bg-subtle p-5" role="status" aria-live="polite">
-                <p id="question-uploading-text" class="text-xs font-semibold text-ink-2 mb-4">Membaca lembar soal</p>
+                <p id="question-uploading-text" class="text-xs font-bold text-ink-2 mb-4">Membaca lembar soal</p>
                 <div class="space-y-2.5" aria-hidden="true">
                   <div class="skeleton h-3 w-3/4"></div>
                   <div class="skeleton h-3 w-1/2 ml-6"></div>
@@ -291,13 +269,13 @@
                       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>
                       Terbaca
                     </span>
-                    <span id="question-file-name" class="text-xs font-semibold truncate"></span>
+                    <span id="question-file-name" class="text-xs font-bold truncate"></span>
                   </div>
                   <span id="question-char-badge" class="count-badge"></span>
                 </div>
                 <div id="question-preview-body" class="px-5 py-4 max-h-[24rem] overflow-y-auto text-sm leading-relaxed space-y-1.5"></div>
                 <div class="flex items-center justify-between gap-2 px-5 py-3 border-t border-line">
-                  <span id="question-preview-meta" class="text-[11px] text-ink-3 tabular-nums"></span>
+                  <span id="question-preview-meta" class="text-xs text-ink-3 tabular-nums"></span>
                   <div class="flex gap-2">
                     <button type="button" id="btn-edit-question-text" class="btn btn-ghost px-3 py-1.5 text-xs">Edit teks</button>
                     <button type="button" id="btn-replace-question-file" class="btn btn-secondary px-3 py-1.5 text-xs">Ganti berkas</button>
@@ -307,9 +285,9 @@
             </div>
 
             <!-- Jalan pintas tugas UT. Aplikasi desktop membukanya di jendela Tuton, browser biasa di tab baru. -->
-            <div id="tuton-entry" class="hidden mt-4 flex flex-wrap items-center gap-3 rounded-2xl border border-line bg-subtle px-5 py-4">
+            <div id="tuton-entry" class="hidden mt-4 flex flex-wrap items-center gap-3 rounded-2xl border border-line bg-card px-5 py-4">
               <div class="flex-1 min-w-[14rem]">
-                <p class="text-sm font-semibold text-ink">Soal ada di Tuton?</p>
+                <p class="text-sm font-bold text-ink">Soal ada di Tuton?</p>
                 <p id="tuton-entry-hint" class="text-xs text-ink-2 mt-0.5 leading-relaxed"></p>
               </div>
               <div class="flex flex-wrap gap-2">
@@ -317,69 +295,31 @@
                 <a href="https://pustaka.ut.ac.id/lib/ruangbaca/" target="_blank" rel="noopener" class="btn btn-secondary px-4 py-2 text-xs">Buka RBV</a>
               </div>
             </div>
-          </section>
+          </div>
+        </div>
 
-          <!-- Seksi 2: Tiga jalur pengerjaan -->
-          <fieldset class="panel" aria-describedby="mode-hint">
-            <legend class="sr-only">Jalur pengerjaan</legend>
-            <div class="panel-head">
-              <div>
-                <h2 class="panel-title"><span class="sec-num">02</span>Jalur pengerjaan</h2>
-                <p id="mode-hint" class="panel-sub">Jalur menentukan dari mana bahan jawaban diambil.</p>
+        <!-- Panel kanan: semua setelan, tombol aksi selalu terlihat -->
+        <aside class="side" aria-label="Setelan naskah">
+          <div class="side-scroll">
+            <fieldset class="side-block">
+              <legend class="sr-only">Jalur pengerjaan</legend>
+              <h2 class="side-title mb-2" aria-hidden="true">Sumber jawaban</h2>
+              <div class="space-y-1">
+                <label class="option"><input type="radio" name="mode" value="forum" class="sr-only"><span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 9a2 2 0 0 1-2 2H6l-4 4V4a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2z"/><path d="M18 9h2a2 2 0 0 1 2 2v11l-4-4h-6a2 2 0 0 1-2-2v-1"/></svg><b>Forum Diskusi Kampus</b><small>Tanpa bab, siap disalin ke forum</small></span></label>
+                <label class="option"><input type="radio" name="mode" value="bahan" class="sr-only"><span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M16 8.2A2.22 2.22 0 0 0 17.8 10 2.22 2.22 0 0 0 20 8.2V4a2 2 0 0 0-2-2h-2a2 2 0 0 0-2 2z"/><path d="M4 2h2a2 2 0 0 1 2 2v16a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2Z"/><path d="M8 7h4"/><path d="M12 2h0a2 2 0 0 1 2 2v16a2 2 0 0 1-2 2h0"/><path d="M20 14v6a2 2 0 0 1-2 2h-2a2 2 0 0 1-2-2v-6"/></svg><b>Bahan Dosen atau Modul</b><small>Cerpen, bab buku, atau modul kuliah</small></span></label>
+                <label class="option"><input type="radio" name="mode" value="jurnal" class="sr-only"><span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 18h8"/><path d="M3 22h18"/><path d="M14 22a7 7 0 1 0 0-14h-1"/><path d="M9 14h2"/><path d="M9 12a2 2 0 0 1-2-2V6h6v4a2 2 0 0 1-2 2Z"/><path d="M12 6V3a1 1 0 0 0-1-1H9a1 1 0 0 0-1 1v3"/></svg><b>Riset Jurnal Ilmiah</b><small>Artikel terbuka dari OpenAlex</small></span></label>
+              </div>
+            </fieldset>
+            <div id="details-tone" class="side-block">
+              <h2 class="side-title mb-2" id="tone-label">Gaya bahasa</h2>
+              <div role="radiogroup" aria-labelledby="tone-label" class="space-y-0.5">
+                <label class="option option-brief" title="Pendapat pribadi yang hangat, pas untuk forum diskusi"><input type="radio" name="tone" value="opini reflektif" class="sr-only"><span><i class="option-dot" aria-hidden="true"></i><b>Opini reflektif</b><small>Pendapat pribadi yang hangat, pas untuk forum diskusi</small></span></label>
+                <label class="option option-brief" title="Bahasa baku standar tugas kuliah"><input type="radio" name="tone" value="akademis formal" class="sr-only"><span><i class="option-dot" aria-hidden="true"></i><b>Akademis formal lugas</b><small>Bahasa baku standar tugas kuliah</small></span></label>
+                <label class="option option-brief" title="Membandingkan teori dan kasus lalu mengambil sikap"><input type="radio" name="tone" value="analisis kritis" class="sr-only"><span><i class="option-dot" aria-hidden="true"></i><b>Analisis kritis tajam</b><small>Membandingkan teori dan kasus lalu mengambil sikap</small></span></label>
+                <label class="option option-brief" title="Esai bertutur yang menelusuri gagasan"><input type="radio" name="tone" value="eksploratif" class="sr-only"><span><i class="option-dot" aria-hidden="true"></i><b>Eksploratif mengalir</b><small>Esai bertutur yang menelusuri gagasan</small></span></label>
+                <label class="option option-brief" title="Tugas berbentuk surat dengan salam pembuka dan penutup"><input type="radio" name="tone" value="surat personal" class="sr-only"><span><i class="option-dot" aria-hidden="true"></i><b>Surat personal</b><small>Tugas berbentuk surat dengan salam pembuka dan penutup</small></span></label>
               </div>
             </div>
-            <div class="grid md:grid-cols-3 gap-3">
-              <label class="mode-card">
-                <input type="radio" name="mode" value="forum" class="sr-only">
-                <span class="mode-check" aria-hidden="true"></span>
-                <span class="mode-icon" aria-hidden="true">
-                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 9a2 2 0 0 1-2 2H6l-4 4V4a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2z"/><path d="M18 9h2a2 2 0 0 1 2 2v11l-4-4h-6a2 2 0 0 1-2-2v-1"/></svg>
-                </span>
-                <span class="mode-kicker">Jalur A</span>
-                <span class="mode-title">Forum Diskusi Kampus</span>
-                <span class="mode-desc">Jawaban mengalir lugas tanpa struktur bab. Langsung siap disalin ke forum diskusi e-learning.</span>
-              </label>
-              <label class="mode-card">
-                <input type="radio" name="mode" value="bahan" class="sr-only">
-                <span class="mode-check" aria-hidden="true"></span>
-                <span class="mode-icon" aria-hidden="true">
-                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M16 8.2A2.22 2.22 0 0 0 17.8 10 2.22 2.22 0 0 0 20 8.2V4a2 2 0 0 0-2-2h-2a2 2 0 0 0-2 2z"/><path d="M4 2h2a2 2 0 0 1 2 2v16a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2Z"/><path d="M8 7h4"/><path d="M12 2h0a2 2 0 0 1 2 2v16a2 2 0 0 1-2 2h0"/><path d="M20 14v6a2 2 0 0 1-2 2h-2a2 2 0 0 1-2-2v-6"/></svg>
-                </span>
-                <span class="mode-kicker">Jalur B</span>
-                <span class="mode-title">Bahan Dosen atau Modul</span>
-                <span class="mode-desc">Bedah cerpen, bab buku, modul kuliah UT, atau lembar materi yang diberikan pengajar.</span>
-              </label>
-              <label class="mode-card">
-                <input type="radio" name="mode" value="jurnal" class="sr-only">
-                <span class="mode-check" aria-hidden="true"></span>
-                <span class="mode-icon" aria-hidden="true">
-                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 18h8"/><path d="M3 22h18"/><path d="M14 22a7 7 0 1 0 0-14h-1"/><path d="M9 14h2"/><path d="M9 12a2 2 0 0 1-2-2V6h6v4a2 2 0 0 1-2 2Z"/><path d="M12 6V3a1 1 0 0 0-1-1H9a1 1 0 0 0-1 1v3"/></svg>
-                </span>
-                <span class="mode-kicker">Jalur C</span>
-                <span class="mode-title">Riset Jurnal Ilmiah</span>
-                <span class="mode-desc">Cari artikel ilmiah bereputasi dari repositori OpenAlex untuk tugas makalah resmi.</span>
-              </label>
-            </div>
-          </fieldset>
-
-          <!-- Seksi 3: Gaya dan format. Lebar penuh supaya pilihan tidak berdesakan di kolom samping. -->
-          <section class="panel !p-0 overflow-hidden" aria-labelledby="sec-style-title">
-            <div class="px-6 pt-6">
-              <h2 id="sec-style-title" class="panel-title"><span class="sec-num">03</span>Gaya dan format naskah</h2>
-              <p class="panel-sub">Gaya bahasa menentukan suara tulisan, termasuk saat naskah ditulis ulang di Tahap 3. Format dan panjang biasanya terisi sendiri dari lembar soal.</p>
-            </div>
-
-            <div id="details-tone" class="px-6 pt-5 pb-6">
-              <p class="label" id="tone-label">Gaya bahasa</p>
-              <div role="radiogroup" aria-labelledby="tone-label" class="grid sm:grid-cols-2 xl:grid-cols-3 gap-2">
-                <label class="chip"><input type="radio" name="tone" value="opini reflektif" class="sr-only"><span><b>Opini reflektif</b><small>Pendapat pribadi yang hangat, pas untuk forum diskusi</small></span></label>
-                <label class="chip"><input type="radio" name="tone" value="akademis formal" class="sr-only"><span><b>Akademis formal lugas</b><small>Bahasa baku standar tugas kuliah</small></span></label>
-                <label class="chip"><input type="radio" name="tone" value="analisis kritis" class="sr-only"><span><b>Analisis kritis tajam</b><small>Membandingkan teori dan kasus lalu mengambil sikap</small></span></label>
-                <label class="chip"><input type="radio" name="tone" value="eksploratif" class="sr-only"><span><b>Eksploratif mengalir</b><small>Esai bertutur yang menelusuri gagasan</small></span></label>
-                <label class="chip"><input type="radio" name="tone" value="surat personal" class="sr-only"><span><b>Surat personal</b><small>Tugas berbentuk surat dengan salam pembuka dan penutup</small></span></label>
-              </div>
-            </div>
-
             <details id="details-spec" class="disclosure">
               <summary>
                 <span class="disclosure-label">Format dan panjang</span>
@@ -388,8 +328,8 @@
               <div class="disclosure-body space-y-6">
                 <p id="answer-spec-note" class="note" aria-live="polite"></p>
 
-                <div class="grid sm:grid-cols-3 gap-3">
-                  <div>
+                <div class="grid grid-cols-2 gap-3">
+                  <div class="col-span-2">
                     <label for="spec-answer-type" class="label">Jenis jawaban</label>
                     <select id="spec-answer-type" class="field">
                       <option value="">Otomatis sesuai soal</option>
@@ -446,7 +386,7 @@
                   <p id="spec-word-summary" class="text-xs text-ink-2 tabular-nums mt-2" aria-live="polite"></p>
                 </fieldset>
 
-                <div class="grid sm:grid-cols-2 gap-3">
+                <div class="grid gap-3">
                   <div id="length-target-wrapper" class="space-y-3">
                     <div>
                       <label for="select-length" class="label">Target panjang</label>
@@ -474,12 +414,12 @@
 
                 <div>
                   <label for="select-citation" class="label">Cara mencantumkan rujukan</label>
-                  <select id="select-citation" class="field sm:!w-auto" aria-describedby="citation-hint">
+                  <select id="select-citation" class="field" aria-describedby="citation-hint">
                     <option value="teks">Sitasi di dalam teks dan daftar pustaka</option>
                     <option value="kutipan">Sitasi di dalam teks, juga setelah setiap kutipan</option>
                     <option value="daftar">Daftar pustaka saja, tanpa sitasi di dalam teks</option>
                   </select>
-                  <p id="citation-hint" class="text-[11px] text-ink-3 mt-1">Berlaku untuk rujukan yang dipilih di Tahap 2. Pilih daftar pustaka saja kalau dosen atau tutor hanya meminta referensi di akhir.</p>
+                  <p id="citation-hint" class="text-xs text-ink-3 mt-1">Berlaku untuk rujukan yang dipilih di Tahap 2. Pilih daftar pustaka saja kalau dosen atau tutor hanya meminta referensi di akhir.</p>
                   <!-- Daftar pustaka hanya berisi sumber yang isinya dibaca, jadi jalur forum tanpa bahan diarahkan ke Jalur Bahan -->
                   <div id="citation-forum-note" class="hidden note mt-2 flex flex-wrap items-center gap-3">
                     <p class="flex-1 min-w-[14rem]">Jalur forum menulis tanpa bahan, jadi naskah tanpa sitasi dan daftar pustaka. Kalau tutor meminta referensi, pakai Jalur Bahan lalu masukkan modul BMP lewat unggah berkas atau jepret RBV, supaya isi jawaban benar-benar dari modul.</p>
@@ -497,7 +437,7 @@
               <div class="disclosure-body">
                 <label for="input-instructions" class="sr-only">Catatan atau rubrik dosen</label>
                 <textarea id="input-instructions" rows="6" class="field resize-y leading-relaxed [field-sizing:content] min-h-[9rem] max-h-[28rem]" placeholder="Fokus pada studi kasus lima tahun terakhir, atau bahas menurut modul 3"></textarea>
-                <p class="text-[11px] text-ink-3 mt-1">Petunjuk dari lembar soal otomatis masuk ke sini.</p>
+                <p class="text-xs text-ink-3 mt-1">Petunjuk dari lembar soal otomatis masuk ke sini.</p>
               </div>
             </details>
 
@@ -507,7 +447,7 @@
                 <span id="identity-summary" class="disclosure-value"></span>
               </summary>
               <div class="disclosure-body">
-                <div class="grid sm:grid-cols-3 gap-3">
+                <div class="grid gap-3">
                   <div>
                     <label for="input-student-name" class="label">Nama lengkap</label>
                     <input type="text" id="input-student-name" maxlength="100" autocomplete="name" placeholder="Rahma Putri Lestari" class="field">
@@ -519,45 +459,40 @@
                   <div>
                     <label for="input-course-name" class="label">Mata kuliah</label>
                     <input type="text" id="input-course-name" maxlength="150" autocomplete="off" placeholder="Kode atau nama, misalnya MKWU4108" aria-describedby="course-name-hint" class="field">
-                    <p id="course-name-hint" class="text-[11px] text-ink-3 mt-1">Kode mata kuliah UT otomatis diganti namanya dan tampil di bagian atas.</p>
+                    <p id="course-name-hint" class="text-xs text-ink-3 mt-1">Kode mata kuliah UT otomatis diganti namanya dan tampil di bagian atas.</p>
                   </div>
                 </div>
-                <p class="text-[11px] text-ink-3 mt-2">Dicetak di bawah judul dan jadi nama berkas unduhan. Nama dan NIM tersimpan otomatis untuk tugas berikutnya.</p>
+                <p class="text-xs text-ink-3 mt-2">Dicetak di bawah judul dan jadi nama berkas unduhan. Nama dan NIM tersimpan otomatis untuk tugas berikutnya.</p>
               </div>
             </details>
-          </section>
-        </div>
-
-        <!-- Kolom kanan: tombol aksi tetap terlihat saat menggulir -->
-        <aside class="lg:sticky lg:top-20" aria-label="Aksi tugas">
-          <div class="panel">
-            <button type="submit" id="btn-primary-action" class="btn btn-primary w-full px-5 py-3.5 text-sm">
+          </div>
+          <div class="side-foot">
+            <button type="submit" id="btn-primary-action" class="btn btn-primary w-full px-4 py-3 text-sm">
               <span id="primary-action-label">Lanjut: Cari Jurnal Ilmiah</span>
               <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg>
             </button>
-            <p id="primary-action-hint" class="text-[11px] text-ink-2 mt-3 leading-relaxed"></p>
+            <p id="primary-action-hint" class="text-xs text-ink-2 mt-3 leading-relaxed"></p>
           </div>
         </aside>
       </form>
     </section>
 
     <!-- ===================== TAHAP 2 ===================== -->
-    <section id="step-2" aria-labelledby="step-2-title" class="step-panel hidden">
-      <header class="mb-8 flex items-end justify-between gap-6 flex-wrap">
-        <div class="max-w-3xl">
-          <p class="eyebrow">Tahap 2 dari 3</p>
-          <h1 id="step-2-title" class="display-title">Kurasi sumber rujukan</h1>
-          <p id="step-2-lede" class="lede"></p>
-        </div>
-        <button type="button" id="btn-back-step-1" class="btn btn-secondary px-4 py-2 text-xs">
+    <section id="step-2" aria-labelledby="step-2-title" class="workspace hidden">
+      <div class="pane">
+        <header class="pane-head">
+          <div>
+            <h1 id="step-2-title" class="display-title">Kurasi sumber rujukan</h1>
+            <p id="step-2-lede" class="lede"></p>
+          </div>
+          <button type="button" id="btn-back-step-1" class="btn btn-secondary px-4 py-2 text-xs">
           <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m12 19-7-7 7-7"/><path d="M19 12H5"/></svg>
           Kembali ke soal
         </button>
-      </header>
+        </header>
 
-      <!-- Jalur B: bahan bacaan dosen -->
-      <div id="panel-bahan" class="hidden grid lg:grid-cols-[minmax(0,1fr)_20rem] gap-6 items-start">
-        <div class="space-y-6 min-w-0">
+        <!-- Jalur bahan: bacaan dosen -->
+        <div id="panel-bahan" class="hidden space-y-5">
           <!-- Pustaka modul tersimpan di repositori -->
           <section id="panel-saved-library" class="panel hidden" aria-labelledby="saved-library-title">
             <div class="panel-head">
@@ -584,16 +519,18 @@
               </div>
             </div>
             <input type="file" id="upload-material-file" accept=".pdf,.docx,.txt,.md" class="sr-only" tabindex="-1" aria-hidden="true">
-            <button type="button" id="material-dropzone" class="dropzone">
+            <button type="button" id="material-dropzone" class="dropzone dropzone-row">
               <span class="dropzone-icon" aria-hidden="true">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 7v14"/><path d="M3 18a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h5a4 4 0 0 1 4 4 4 4 0 0 1 4-4h5a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1h-6a3 3 0 0 0-3 3 3 3 0 0 0-3-3z"/></svg>
               </span>
-              <span class="block text-sm font-semibold text-ink">Seret cerpen, bab buku, atau modul ke sini</span>
+              <span class="flex-1 min-w-0">
+              <span class="block text-sm font-bold text-ink">Seret cerpen, bab buku, atau modul ke sini</span>
               <span class="block text-xs text-ink-2 mt-1">PDF, Word .docx, TXT, atau MD sampai 20 MB</span>
-              <span class="btn btn-primary mt-5 px-5 py-2.5 text-xs pointer-events-none">Pilih berkas bahan</span>
+              </span>
+              <span class="btn btn-primary px-4 py-2 text-xs pointer-events-none">Pilih berkas bahan</span>
             </button>
             <div id="material-reading" class="hidden rounded-2xl border border-line bg-subtle p-5" role="status" aria-live="polite">
-              <div class="flex items-center justify-between text-xs font-semibold text-ink-2 mb-3">
+              <div class="flex items-center justify-between text-xs font-bold text-ink-2 mb-3">
                 <span id="material-reading-text">Membaca dokumen secara lokal</span>
               </div>
               <div class="progress-track" aria-hidden="true"><span class="progress-bar"></span></div>
@@ -607,7 +544,7 @@
                 <p class="panel-sub">Isi sesuai sumber aslinya. Dipakai untuk sitasi dan daftar pustaka.</p>
               </div>
             </div>
-            <div class="grid sm:grid-cols-2 gap-4">
+            <div class="grid sm:grid-cols-2 gap-4 items-end">
               <div class="sm:col-span-2">
                 <label for="input-material-title" id="label-material-title" class="label">Judul naskah atau kode mata kuliah UT</label>
                 <div class="relative">
@@ -623,7 +560,7 @@
               <div>
                 <div class="flex items-center justify-between mb-1.5">
                   <label for="input-material-year" class="label !mb-0">Tahun terbit</label>
-                  <button type="button" id="btn-lookup-publication" class="btn btn-secondary px-2.5 py-1 text-[11px]" aria-describedby="publication-result">Cari info terbit</button>
+                  <button type="button" id="btn-lookup-publication" class="btn btn-secondary px-2.5 py-1 text-xs" aria-describedby="publication-result">Cari info terbit</button>
                 </div>
                 <input type="number" id="input-material-year" min="1000" max="2100" inputmode="numeric" class="field tabular-nums" placeholder="1956">
               </div>
@@ -640,61 +577,35 @@
                 <div class="flex items-center justify-between gap-2 mb-1.5 flex-wrap">
                   <label for="input-material-text" class="label !mb-0">Isi naskah</label>
                   <div class="flex items-center gap-2">
-                    <button type="button" id="btn-snap-rbv" class="hidden btn btn-secondary px-2.5 py-1 text-[11px]" title="Jepret halaman buku yang sedang dibuka di Ruang Baca Virtual atau tekan F9">
+                    <button type="button" id="btn-snap-rbv" class="hidden btn btn-secondary px-2.5 py-1 text-xs" title="Jepret halaman buku yang sedang dibuka di Ruang Baca Virtual atau tekan F9">
                       <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M9 3v18"/><circle cx="15" cy="9" r="2"/></svg>
                       Jepret RBV <span class="text-ink-3 font-normal">F9</span>
                     </button>
                     <input type="file" id="upload-material-screenshot" accept="image/*" class="sr-only" tabindex="-1" aria-hidden="true">
-                    <button type="button" id="btn-pick-material-screenshot" class="btn btn-ghost px-2.5 py-1 text-[11px]">
+                    <button type="button" id="btn-pick-material-screenshot" class="btn btn-ghost px-2.5 py-1 text-xs">
                       <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"/><circle cx="12" cy="13" r="3"/></svg>
                       Baca dari screenshot atau Ctrl+V
                     </button>
                   </div>
                 </div>
                 <div id="material-ocr-status" class="hidden mb-2 rounded-xl border border-line bg-subtle p-3" role="status">
-                  <p class="text-xs font-semibold text-ink-2 mb-2">Membaca teks dari gambar lewat Gemini</p>
+                  <p class="text-xs font-bold text-ink-2 mb-2">Membaca teks dari gambar lewat Gemini</p>
                   <div class="progress-track" aria-hidden="true"><span class="progress-bar"></span></div>
                 </div>
                 <div id="rbv-queue-status" class="hidden mb-2 rounded-xl border border-line bg-subtle p-3" role="status">
-                  <div class="flex items-center justify-between text-xs font-semibold text-ink-2 mb-2">
+                  <div class="flex items-center justify-between text-xs font-bold text-ink-2 mb-2">
                     <span id="rbv-queue-label">Memproses antrean lembar RBV</span>
                     <span id="rbv-queue-count" class="count-badge"></span>
                   </div>
                   <div class="progress-track" aria-hidden="true"><span class="progress-bar"></span></div>
                 </div>
                 <textarea id="input-material-text" rows="8" class="field resize-y leading-relaxed" placeholder="Teks bahan otomatis masuk setelah berkas dibaca. Bisa juga ditempel manual."></textarea>
-                <p id="material-text-meta" class="text-[11px] text-ink-3 mt-1 tabular-nums"></p>
+                <p id="material-text-meta" class="text-xs text-ink-3 mt-1 tabular-nums"></p>
               </div>
             </div>
           </section>
 
-          <section class="panel" aria-labelledby="material-chunks-title">
-            <div class="panel-head">
-              <div>
-                <h2 id="material-chunks-title" class="panel-title">Pratinjau potongan naskah</h2>
-                <p class="panel-sub">Naskah dipecah per paragraf agar terbaca utuh saat menyusun jawaban.</p>
-              </div>
-              <span id="material-chunk-count" class="count-badge"></span>
-            </div>
-            <ol id="material-chunks" class="space-y-2"></ol>
-          </section>
         </div>
-
-        <aside class="space-y-4 lg:sticky lg:top-20" aria-label="Bahan tersimpan">
-          <div class="panel">
-            <h2 class="panel-title mb-3">Bahan tersimpan</h2>
-            <ul id="material-list" class="space-y-2"></ul>
-            <button type="button" id="btn-save-material" class="btn btn-secondary w-full px-4 py-2.5 text-xs mt-4">
-              <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"/><path d="M12 5v14"/></svg>
-              Simpan dan tambah bahan lain
-            </button>
-            <button type="button" id="btn-save-to-library" class="btn btn-ghost w-full px-3 py-2 text-[11px] text-ink-3 hover:text-ink mt-2">
-              <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></svg>
-              Simpan permanen ke folder modul
-            </button>
-          </div>
-        </aside>
-      </div>
 
       <!-- Jalur C: jurnal OpenAlex -->
       <div id="panel-jurnal" class="hidden space-y-5">
@@ -709,7 +620,7 @@
           </form>
           <div class="mt-3 flex items-center justify-between gap-3 flex-wrap text-xs">
             <p id="search-backend-info" class="text-ink-2" aria-live="polite"></p>
-            <button type="button" id="btn-toggle-manual" class="font-semibold text-ink underline underline-offset-4 decoration-edge hover:decoration-ink cursor-pointer" aria-expanded="false" aria-controls="manual-paper-wrapper">Punya DOI atau judul sendiri</button>
+            <button type="button" id="btn-toggle-manual" class="font-bold text-ink underline underline-offset-4 decoration-edge hover:decoration-ink cursor-pointer" aria-expanded="false" aria-controls="manual-paper-wrapper">Punya DOI atau judul sendiri</button>
           </div>
           <form id="manual-paper-wrapper" class="hidden mt-3 flex flex-col sm:flex-row gap-2">
             <label for="input-manual-doi" class="sr-only">DOI atau judul naskah</label>
@@ -719,7 +630,7 @@
         </div>
 
         <div id="papers-loading" class="hidden space-y-3" role="status" aria-live="polite">
-          <p class="text-xs font-semibold text-ink-2">Menghubungi OpenAlex dan memeriksa naskah yang punya PDF terbuka</p>
+          <p class="text-xs font-bold text-ink-2">Menghubungi OpenAlex dan memeriksa naskah yang punya PDF terbuka</p>
           <div class="paper-skeleton"><div class="skeleton h-3 w-24"></div><div class="skeleton h-4 w-4/5"></div><div class="skeleton h-3 w-2/5"></div><div class="skeleton h-3 w-full"></div></div>
           <div class="paper-skeleton"><div class="skeleton h-3 w-20"></div><div class="skeleton h-4 w-3/4"></div><div class="skeleton h-3 w-1/3"></div><div class="skeleton h-3 w-11/12"></div></div>
           <div class="paper-skeleton"><div class="skeleton h-3 w-28"></div><div class="skeleton h-4 w-2/3"></div><div class="skeleton h-3 w-2/5"></div><div class="skeleton h-3 w-full"></div></div>
@@ -728,67 +639,93 @@
         <ul id="papers-list" class="space-y-3"></ul>
       </div>
 
-      <!-- Bilah aksi bawah Tahap 2 -->
-      <div id="generate-actions" class="action-bar mt-8">
-        <div class="flex items-center gap-3 min-w-0">
-          <span id="selected-count-label" class="count-badge count-badge-strong">0</span>
-          <p id="selected-hint" class="text-xs text-ink-2 truncate"></p>
+      </div>
+
+      <!-- Panel kanan: bahan yang akan dibaca dan tombol tulis -->
+      <aside class="side" aria-label="Rujukan terpilih">
+        <div class="side-scroll">
+          <div id="side-bahan">
+            <div class="side-block">
+              <h2 class="side-title mb-3">Bahan tersimpan</h2>
+            <ul id="material-list" class="space-y-2"></ul>
+            <button type="button" id="btn-save-material" class="btn btn-secondary w-full px-4 py-2.5 text-xs mt-4">
+              <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"/><path d="M12 5v14"/></svg>
+              Simpan dan tambah bahan lain
+            </button>
+            <button type="button" id="btn-save-to-library" class="btn btn-ghost w-full px-3 py-2 text-xs text-ink-3 hover:text-ink mt-2">
+              <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></svg>
+              Simpan permanen ke folder modul
+            </button>
+            </div>
+            <section class="side-block" aria-labelledby="material-chunks-title">
+              <div class="flex items-center justify-between gap-2 mb-3">
+                <h2 id="material-chunks-title" class="side-title">Pratinjau potongan naskah</h2>
+                <span id="material-chunk-count" class="count-badge"></span>
+              </div>
+              <ol id="material-chunks" class="space-y-2"></ol>
+            </section>
+          </div>
+          <section id="side-jurnal" class="side-block" aria-labelledby="selected-papers-title">
+            <h2 id="selected-papers-title" class="side-title mb-3">Rujukan terpilih</h2>
+            <ul id="selected-papers" class="space-y-2"></ul>
+          </section>
         </div>
-        <button type="button" id="btn-generate" class="btn btn-primary px-6 py-3 text-sm">
+        <div id="generate-actions" class="side-foot">
+          <div class="flex items-center gap-3 mb-3">
+            <span id="selected-count-label" class="count-badge count-badge-strong">0</span>
+            <p id="selected-hint" class="text-xs text-ink-2"></p>
+          </div>
+        <button type="button" id="btn-generate" class="btn btn-primary w-full px-4 py-3 text-sm">
           Tulis naskah sekarang
           <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg>
         </button>
-      </div>
+        </div>
+      </aside>
     </section>
 
     <!-- ===================== TAHAP 3 ===================== -->
-    <section id="step-3" aria-labelledby="step-3-title" class="step-panel hidden">
+    <section id="step-3" aria-labelledby="step-3-title" class="hidden">
 
-      <div id="generating-indicator" class="hidden max-w-2xl mx-auto panel" role="status" aria-live="polite">
-        <p class="eyebrow">Tahap 3 dari 3</p>
-        <h1 id="step-3-title" class="display-title !text-2xl">Naskah sedang disusun</h1>
-        <p id="gen-step-title" class="lede">Biasanya selesai dalam setengah sampai satu menit.</p>
+      <div id="generating-indicator" class="hidden pane" role="status" aria-live="polite">
+        <div class="panel !p-8 !max-w-xl mt-[8vh]">
+          <div class="flex items-center gap-5">
+            <img src="/static/img/cat-study.webp" alt="" width="88" height="88" class="shrink-0">
+            <div>
+              <h1 id="step-3-title" class="display-title">Naskah sedang disusun</h1>
+              <p id="gen-step-title" class="lede">Biasanya selesai dalam setengah sampai satu menit.</p>
+            </div>
+          </div>
         <ol id="pipeline" class="pipeline mt-6">
           <li data-pipe="1"><span class="pipe-dot" aria-hidden="true"></span><span>Membaca soal dan membedah konteks tugas</span></li>
           <li data-pipe="2"><span class="pipe-dot" aria-hidden="true"></span><span>Memeriksa bahan rujukan dan ekstraksi bukti sitasi</span></li>
           <li data-pipe="3"><span class="pipe-dot" aria-hidden="true"></span><span>Merangkai pembahasan akademis</span></li>
           <li data-pipe="4"><span class="pipe-dot" aria-hidden="true"></span><span>Memvalidasi daftar pustaka dan format naskah</span></li>
         </ol>
-        <div class="mt-6 space-y-2.5" aria-hidden="true">
-          <div class="skeleton h-3 w-full"></div>
-          <div class="skeleton h-3 w-11/12"></div>
-          <div class="skeleton h-3 w-4/5"></div>
         </div>
       </div>
 
-      <div id="result-container" class="hidden">
-        <header class="mb-6 flex items-end justify-between gap-4 flex-wrap">
-          <div class="min-w-0 max-w-3xl">
-            <p class="eyebrow eyebrow-ok">
-              <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>
-              Naskah selesai disusun
-            </p>
-            <h1 id="result-title" class="display-title !text-2xl"></h1>
-            <p id="result-stats" class="text-xs text-ink-2 mt-2 tabular-nums"></p>
-            <div id="result-shortfall" class="hidden mt-3 flex flex-wrap items-center gap-3 rounded-xl border border-danger-line bg-danger-bg px-3 py-2 text-xs text-danger-text" role="status" aria-live="polite"></div>
+      <div id="result-container" class="workspace hidden">
+        <div class="pane">
+          <div class="paper-stage">
+            <article id="preview-content" class="paper" aria-label="Pratinjau naskah A4"></article>
           </div>
-        </header>
-
-        <details id="evidence-container" class="panel !p-0 mb-6 overflow-hidden disclosure-panel">
-          <summary class="px-5 py-4 flex items-center justify-between gap-3 cursor-pointer">
-            <span class="text-sm font-bold">Bukti rujukan dari naskah asli</span>
-            <span id="evidence-count-badge" class="count-badge"></span>
-          </summary>
-          <div id="evidence-list" class="px-5 pb-5 space-y-3"></div>
-        </details>
-
-        <div class="paper-stage">
-          <article id="preview-content" class="paper" aria-label="Pratinjau naskah A4"></article>
         </div>
 
-        <!-- Bilah aksi melayang -->
-        <div class="floating-bar" role="toolbar" aria-label="Aksi naskah">
-          <button type="button" id="btn-download-docx" class="btn btn-primary px-4 py-2.5 text-xs">
+        <aside class="side side-first" aria-label="Aksi naskah">
+          <div class="side-scroll">
+            <div class="side-block">
+              <p class="ok-chip mb-2">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>
+                Naskah selesai disusun
+              </p>
+              <h1 id="result-title" class="display-title !text-lg"></h1>
+              <p id="result-stats" class="text-xs text-ink-2 mt-1 tabular-nums"></p>
+              <div id="result-shortfall" class="hidden mt-3 flex flex-wrap items-center gap-3 rounded-xl border border-danger-line bg-danger-bg px-3 py-2 text-xs text-danger-text" role="status" aria-live="polite"></div>
+            </div>
+            <div class="side-block">
+              <h2 class="side-title mb-2">Simpan naskah</h2>
+              <div class="grid grid-cols-2 gap-2">
+          <button type="button" id="btn-download-docx" class="btn btn-primary col-span-2 px-4 py-3 text-sm">
             <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5"/><path d="M12 15V3"/></svg>
             Word .docx
           </button>
@@ -800,11 +737,21 @@
             <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="14" height="14" x="8" y="8" rx="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg>
             Salin teks
           </button>
-          <button type="button" id="btn-write-tuton" class="btn btn-secondary px-4 py-2.5 text-xs hidden" title="Susun naskah di kolom jawaban Tuton yang sedang terbuka tanpa mengirimnya">
+          <button type="button" id="btn-write-tuton" class="btn btn-secondary col-span-2 px-4 py-2.5 text-xs hidden" title="Susun naskah di kolom jawaban Tuton yang sedang terbuka tanpa mengirimnya">
             <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.376 3.622a1 1 0 0 1 3.002 3.002L7.368 18.635a2 2 0 0 1-.855.506l-2.872.838a.5.5 0 0 1-.62-.62l.838-2.872a2 2 0 0 1 .506-.854z"/></svg>
             Tulis ke Tuton
           </button>
-          <span class="w-px self-stretch bg-line mx-1" aria-hidden="true"></span>
+              </div>
+            </div>
+            <details id="evidence-container" class="disclosure">
+              <summary>
+                <span class="disclosure-label">Bukti rujukan</span>
+                <span class="disclosure-value"><span id="evidence-count-badge" class="count-badge"></span></span>
+              </summary>
+              <div id="evidence-list" class="disclosure-body space-y-3"></div>
+            </details>
+          </div>
+          <div class="side-foot flex flex-wrap justify-between gap-1">
           <button type="button" id="btn-regenerate-all" class="btn btn-ghost px-3 py-2.5 text-xs">
             <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M8 16H3v5"/></svg>
             Tulis ulang semua
@@ -813,14 +760,12 @@
             <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"/><path d="M12 5v14"/></svg>
             Tugas baru
           </button>
-        </div>
+          </div>
+        </aside>
       </div>
     </section>
   </main>
-
-  <footer class="border-t border-line py-5 text-center text-[11px] text-ink-3">
-    Asisten Tugas Citra. Sitasi ditarik dari naskah asli, format A4 siap kumpul.
-  </footer>
+  </div>
 
   <!-- Dialog konfirmasi. Dialog bawaan menangani Esc, fokus, dan latar gelap. -->
   <dialog id="dialog-confirm" class="confirm-dialog" aria-labelledby="confirm-title" aria-describedby="confirm-message">

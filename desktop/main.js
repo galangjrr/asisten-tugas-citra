@@ -11,8 +11,8 @@ const HOST = "127.0.0.1";
 const ROOT_DIR = path.join(__dirname, "..");
 // Tinggi overlay tombol jendela disamakan dengan header aplikasi h-14
 const TITLEBAR_HEIGHT = 56;
-// Warna simbol tombol jendela mengikuti token teks sekunder stone-600 dan dark stone-300
-const SYMBOL_COLOR = { light: "#57534e", dark: "#d6d3d1" };
+// Warna simbol tombol jendela mengikuti token teks sekunder di DESIGN.md
+const SYMBOL_COLOR = { light: "#565c78", dark: "#9aa5ce" };
 
 // Folder data permanen: .env, tugas tersimpan, dan profil Chromium. Tidak ikut terhapus saat aplikasi di-update.
 const DATA_DIR = path.join(process.env.LOCALAPPDATA || app.getPath("appData"), "AsistenTugasCitra");
@@ -83,7 +83,7 @@ function startBackend(port) {
 }
 
 const loadingPage = `data:text/html;charset=utf-8,${encodeURIComponent(`<!doctype html>
-<html><body style="margin:0;height:100vh;display:grid;place-items:center;background:#0c0a09;color:#a8a29e;font:500 13px 'Segoe UI',sans-serif;-webkit-app-region:drag">
+<html><body style="margin:0;height:100vh;display:grid;place-items:center;background:#1a1b26;color:#9aa5ce;font:500 13px 'Segoe UI',sans-serif;-webkit-app-region:drag">
 Menyiapkan Asisten Tugas Citra</body></html>`)}`;
 
 // Lebar jendela sebagai bagian dari lebar layar. Tuton lebih lebar supaya bentangan dua lembar RBV dan menu sampingnya muat.
@@ -105,7 +105,7 @@ function createWindow() {
     title: "Asisten Tugas Citra",
     // Versi terpasang otomatis memakai ikon exe dari electron-builder
     icon: app.isPackaged ? undefined : path.join(ROOT_DIR, "assets", "icon.ico"),
-    backgroundColor: "#0c0a09",
+    backgroundColor: "#1a1b26",
     // Title bar bawaan disembunyikan, tombol jendela native dipasang di atas header web dengan latar transparan
     titleBarStyle: "hidden",
     titleBarOverlay: { color: "#00000000", symbolColor: SYMBOL_COLOR.dark, height: TITLEBAR_HEIGHT },
@@ -393,7 +393,7 @@ async function boot() {
 
 function showFatal(message) {
   if (!win || win.isDestroyed()) return;
-  const page = `<!doctype html><html><body style="margin:0;height:100vh;display:grid;place-items:center;background:#0c0a09;color:#fca5a5;font:500 13px 'Segoe UI',sans-serif;-webkit-app-region:drag;text-align:center;padding:0 24px">${message.replace(/</g, "&lt;")}</body></html>`;
+  const page = `<!doctype html><html><body style="margin:0;height:100vh;display:grid;place-items:center;background:#1a1b26;color:#f98a9f;font:500 13px 'Segoe UI',sans-serif;-webkit-app-region:drag;text-align:center;padding:0 24px">${message.replace(/</g, "&lt;")}</body></html>`;
   win.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(page)}`);
 }
 

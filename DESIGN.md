@@ -1,122 +1,60 @@
-# DESIGN SYSTEM SPECIFICATION: ASISTEN TUGAS CITRA (ATC)
+# Desain Asisten Tugas Citra
 
-## 1. Identitas Visual & Prinsip Desain
-- **Karakter Visual:** Modern Academic Minimalist, hangat, terpercaya, bebas dari gaya generik AI.
-- **Tipografi Utama:** Plus Jakarta Sans untuk UI antarmuka dan kontrol interaktif.
-- **Tipografi Dokumen:** Newsreader (Serif) untuk naskah karya ilmiah dan pratinjau A4.
-- **Pondasi Warna:** Nuansa Warm Stone yang nyaman di mata untuk sesi belajar panjang, dipadukan dengan aksen Deep Obsidian dan Emerald untuk verifikasi akademik.
+Diturunkan dari `gcnet/assets/DESIGN.md`: palet Tokyo Light dan Tokyo Night, font Nunito, tata letak tiga panel, serta ilustrasi kucing pastel. Nilai token hidup di `static/theme.css`. Beberapa warna digeser sedikit dari gcnet supaya teks lolos kontras 4.5 banding 1.
 
----
+## Warna
 
-## 2. Arsitektur Token Tiga Lapis (Three-Layer Token Architecture)
-
-### Lapisan 1: Primitive Tokens (Nilai Mentah)
-
-#### Stone Palette (Netral Alami)
-- `--primitive-stone-50`: `#fafaf9`
-- `--primitive-stone-100`: `#f5f5f4`
-- `--primitive-stone-200`: `#e7e5e4`
-- `--primitive-stone-300`: `#d6d3d1`
-- `--primitive-stone-400`: `#a8a29e`
-- `--primitive-stone-500`: `#78716c`
-- `--primitive-stone-600`: `#57534e`
-- `--primitive-stone-700`: `#44403c`
-- `--primitive-stone-800`: `#292524`
-- `--primitive-stone-900`: `#1c1917`
-- `--primitive-stone-950`: `#0c0a09`
-
-#### Emerald Palette (Verifikasi & Modul Kampus)
-- `--primitive-emerald-50`: `#ecfdf5`
-- `--primitive-emerald-100`: `#d1fae5`
-- `--primitive-emerald-200`: `#a7f3d0`
-- `--primitive-emerald-400`: `#34d399`
-- `--primitive-emerald-500`: `#10b981`
-- `--primitive-emerald-600`: `#059669`
-- `--primitive-emerald-700`: `#047857`
-- `--primitive-emerald-800`: `#065f46`
-- `--primitive-emerald-900`: `#064e3b`
-- `--primitive-emerald-950`: `#022c22`
-
-#### Status Palette (Umpan Balik)
-- `--primitive-rose-100`: `#ffe4e6`
-- `--primitive-rose-400`: `#fb7185`
-- `--primitive-rose-700`: `#be123c`
-- `--primitive-rose-950`: `#4c0519`
-- `--primitive-amber-100`: `#fef3c7`
-- `--primitive-amber-400`: `#fbbf24`
-- `--primitive-amber-700`: `#b45309`
-- `--primitive-amber-950`: `#451a03`
-- `--primitive-sky-500`: `#0ea5e9` (status Gemini jeda atau cooldown)
-
----
-
-### Lapisan 2: Semantic Tokens (Pemetaan Makna & Tema)
-
-| Token Semantik | Light Theme | Dark Theme (Tema Gelap) | Rationale & Fungsi |
+| Token | Light | Dark | Pakai |
 |---|---|---|---|
-| `--color-canvas-bg` | `#fafaf9` | `#0c0a09` | Latar belakang seluruh halaman aplikasi |
-| `--color-surface-card` | `#ffffff` | `#1c1917` | Kartu konten utama dan kontainer formulir |
-| `--color-surface-subtle` | `#f5f5f4` | `#161412` | Latar belakang kontainer dalam, input sekunder |
-| `--color-surface-elevated` | `#ffffff` | `#24201e` | Dialog, popover, dropdown pilihan |
-| `--color-border-subtle` | `#e7e5e4` | `#292524` | Garis pembatas ringan antar elemen |
-| `--color-border-default` | `#d6d3d1` | `#3d3835` | Garis bingkai input, kartu, dan pembatas |
-| `--color-border-focus` | `#1c1917` | `#e7e5e4` | Cincin fokus keyboard dan outline aktif |
-| `--color-text-primary` | `#1c1917` | `#f5f5f4` | Teks judul utama, isi tebal, kontras tinggi |
-| `--color-text-secondary` | `#57534e` | `#a8a29e` | Teks paragraf, label formulir, keterangan |
-| `--color-text-tertiary` | `#78716c` | `#78716c` | Placeholder, metadata, tanggal |
-| `--color-accent-primary` | `#1c1917` | `#f5f5f4` | Tombol aksi utama kontras tinggi |
-| `--color-accent-primary-fg` | `#ffffff` | `#1c1917` | Teks di atas tombol aksi utama |
-| `--color-emerald-bg` | `#ecfdf5` | `#022c22` | Latar kartu modul UT dan naskah terverifikasi |
-| `--color-emerald-border` | `#a7f3d0` | `#065f46` | Garis kartu modul UT dan naskah terverifikasi |
-| `--color-emerald-text` | `#064e3b` | `#34d399` | Teks dan ikon kartu modul UT terverifikasi |
-| `--color-danger-bg` | `#ffe4e6` | `#2d0b13` | Latar kotak galat dan status error |
-| `--color-danger-border` | `#fda4af` | `#4c0519` | Bingkai kotak galat |
-| `--color-danger-text` | `#be123c` | `#fb7185` | Teks pesan galat |
+| `--color-canvas-bg` | `#eeeff4` | `#1a1b26` | latar halaman |
+| `--color-surface-card` | `#fbfbfd` | `#24283b` | header, panel kanan, kartu, input |
+| `--color-surface-subtle` | `#eeeff4` | `#1e2030` | wadah di dalam kartu |
+| `--color-surface-soft` | `#e3e5ee` | `#2f3449` | tombol sekunder, badge, skeleton |
+| `--color-surface-elevated` | `#fbfbfd` | `#2a2f45` | dialog dan menu |
+| `--color-border-subtle` | `#d5d8e4` | `#343a55` | garis pembatas |
+| `--color-border-default` | `#c3c7d6` | `#475078` | bingkai input |
+| `--color-border-focus` | `#34548a` | `#7aa2f7` | cincin fokus keyboard |
+| `--color-text-primary` | `#343b58` | `#c0caf5` | teks utama |
+| `--color-text-secondary` | `#565c78` | `#9aa5ce` | teks pendukung, label |
+| `--color-text-tertiary` | `#5d6380` | `#929dc6` | placeholder, metadata |
+| `--color-rail` | `#e3e5ee` | `#16161e` | rail kiri |
+| `--color-accent-primary` | `#34548a` | `#7aa2f7` | tombol utama, tahap aktif, pilihan aktif |
+| `--color-accent-primary-fg` | `#ffffff` | `#16161e` | teks di atas accent |
+| `--color-accent-hover` | `#2a4473` | `#94b5fa` | hover tombol utama |
+| `--color-accent-soft` | `#dfe5f1` | `#343e5d` | latar pilihan aktif dan hover baris |
+| `--color-ok-bg` | `#e6ebe6` | `#2c3a3a` | latar status sukses |
+| `--color-ok-border` | `#b9cdb1` | `#4d6549` | bingkai status sukses |
+| `--color-ok-text` | `#3f6633` | `#9ece6a` | teks status sukses |
+| `--color-ok` | `#4e7a3f` | `#9ece6a` | titik status, centang selesai |
+| `--color-warn` | `#c58a1a` | `#e0af68` | status jeda Gemini |
+| `--color-danger-bg` | `#f2e3e2` | `#412f3f` | latar galat |
+| `--color-danger-border` | `#dfb3ad` | `#75475a` | bingkai galat |
+| `--color-danger-text` | `#a42f1c` | `#f98a9f` | teks galat |
 
----
+Accent hanya untuk aksi utama, posisi aktif, dan pilihan aktif. Hijau hanya untuk hal yang sudah selesai atau terverifikasi.
 
-### Lapisan 3: Component Tokens (Spesifik Komponen)
+## Tipografi
+- **UI:** Nunito dari `static/fonts/Nunito.ttf`, jadi tetap tampil tanpa internet. Bobot 600 untuk isian, 700 untuk label, 800 untuk judul.
+- **Lembar naskah A4:** Newsreader, hanya di dalam `.paper`.
+- **Skala:** 12, 13, 14, 16, 18, 24, dan 30 khusus sapaan Beranda. Tidak ada teks di bawah 12px.
+- Tanpa label kecil huruf besar di atas judul dan tanpa nomor seksi hiasan.
 
-```css
-/* Card Container */
---comp-card-bg: var(--color-surface-card);
---comp-card-border: var(--color-border-default);
---comp-card-shadow: 0 1px 3px 0 rgba(0, 0, 0, 0.05);
+## Tata letak
+- **Rail kiri 76px:** logo, empat tahap yaitu Beranda, Soal, Rujukan, Naskah, lalu tombol tema di bawah.
+- **Header 56px:** sekaligus title bar Electron. Tingginya harus sama dengan `TITLEBAR_HEIGHT` di `desktop/main.js`.
+- **Area tengah:** isi pekerjaan, lebar maksimal 56rem.
+- **Panel kanan 312 sampai 372px:** setelan atau ringkasan, tombol aksi utama selalu menempel di bawah.
+- Di bawah 860px panel kanan turun ke bawah area tengah. Di Tahap 3 panel aksi pindah ke atas naskah.
 
-/* Form Input & Select */
---comp-input-bg: var(--color-surface-card);
---comp-input-border: var(--color-border-default);
---comp-input-text: var(--color-text-primary);
---comp-input-placeholder: var(--color-text-tertiary);
---comp-input-focus: var(--color-border-focus);
+## Radius dan spasi
+Kontrol 7px, kartu 10px, badge 20px. Spasi 4, 8, 12, 16, 20, 24. Kartu memakai garis tipis tanpa bayangan, bayangan hanya untuk menu, dialog, toast, dan lembar A4.
 
-/* Primary Button */
---comp-btn-primary-bg: var(--color-accent-primary);
---comp-btn-primary-fg: var(--color-accent-primary-fg);
---comp-btn-primary-hover: var(--primitive-stone-800); /* Dark: #e7e5e4 */
+## Interaksi
+- Hover mengubah warna latar, tekan mengecil ke 0.98, fokus keyboard selalu terlihat.
+- Transisi 150ms. `prefers-reduced-motion` mematikan animasi.
+- Empat status wajib: loading, kosong, error, sukses.
 
-/* Secondary Button */
---comp-btn-secondary-bg: var(--color-surface-subtle);
---comp-btn-secondary-border: var(--color-border-default);
---comp-btn-secondary-text: var(--color-text-primary);
-
-/* Step Tab Active */
---comp-step-active-border: var(--color-accent-primary);
---comp-step-active-bg: var(--color-surface-card);
---comp-step-active-text: var(--color-text-primary);
-
-/* Step Tab Completed */
---comp-step-done-border: var(--primitive-emerald-500);
---comp-step-done-bg: var(--color-emerald-bg);
---comp-step-done-text: var(--color-emerald-text);
-```
-
----
-
-## 3. Skala Spasi, Radius, dan Elevasi
-- **Radius:**
-  - `rounded-lg`: 8px (kontrol kecil, tombol opsi)
-  - `rounded-xl`: 12px (input teks, textarea, dropdown, kartu tombol)
-  - `rounded-2xl`: 16px (kontainer utama tiap langkah, modal hasil)
-- **Spasi:** Skala 4px teratur (p-3, p-4, p-5, p-6, p-8).
-- **Aksesibilitas Kontras:** Memenuhi standar rasio kontras WCAG 2.1 minimal 4.5 banding 1 untuk teks normal dan 3 banding 1 untuk teks tebal.
+## Aset
+- `static/brand/logo-mark.svg`: badge GC, di rail dan ikon tab.
+- `static/img/hero-light.webp`, `hero-dark.webp`: potongan `lock-bg` dan `desktop-bg` gcnet, hanya di Beranda.
+- `static/img/cat-study.webp`: saat naskah disusun. `static/img/cat-empty.webp`: status kosong.

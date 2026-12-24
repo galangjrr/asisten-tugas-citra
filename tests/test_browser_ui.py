@@ -45,7 +45,7 @@ def test_browser_ui_end_to_end():
         page.locator("#input-course-name").fill("Manajemen Operasi")
 
         # Pilih Jalur B: Bahan Dosen atau Modul
-        page.locator('label.mode-card:has(input[value="bahan"])').click()
+        page.locator('label.option:has(input[value="bahan"])').click()
         page.wait_for_timeout(300)
 
         # Klik tombol lanjut ke Tahap 2

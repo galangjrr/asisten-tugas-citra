@@ -25,6 +25,7 @@ from tools.question_reader import parse_question_document, structure_question_te
 from tools.reading_doc_reader import read_reading_doc, split_marked_pages, MAX_READING_DOC_BYTES
 from tools.content_chunker import chunk_paragraphs
 from tools.publication_lookup import lookup_publication
+from tools.claude_writer import claude_model
 from tools.gemini_client import get_ai_status
 from tools.module_library import list_saved_modules, load_saved_module, save_module_to_library
 from agents.generator import generate_academic_draft, rewrite_section
@@ -56,6 +57,7 @@ async def check_health():
         active_model=ai["model"],
         retry_in=ai["retry_in"],
         env_file=os.path.abspath(".env"),
+        writer_model=claude_model() or None,
     )
 
 

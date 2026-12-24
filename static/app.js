@@ -1643,6 +1643,12 @@ async function checkSystemHealth() {
   clearTimeout(healthTimer);
   try {
     const data = await Api.health();
+    if (data.writer_model) {
+      const hint = data.ai_state === "no_key" ? "GEMINI_API_KEY belum diisi, jadi OCR dan baca soal belum jalan." : "OCR, baca soal, dan pencarian tetap lewat Gemini.";
+      UI.renderStatus("is-ready is-breathing", "Claude menulis", data.writer_model, `Naskah ditulis langganan Claude kamu. ${hint}`);
+      healthTimer = setTimeout(checkSystemHealth, HEALTH_POLL_MS);
+      return;
+    }
     if (data.ai_state === "cooldown") return startCooldownCountdown(data.retry_in || 30, data.active_model);
     if (data.ai_state === "ready") {
       UI.renderStatus("is-ready is-breathing", "Gemini siap", data.active_model, `Model aktif otomatis: ${data.active_model}`);

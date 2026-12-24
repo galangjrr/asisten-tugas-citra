@@ -31,7 +31,8 @@ a = Analysis(
     hookspath=[],
     hooksconfig={},
     runtime_hooks=[],
-    excludes=['webview'],
+    # Langganan Claude pribadi hanya untuk mode dev, lihat tools/claude_writer.py
+    excludes=['webview', 'claude_agent_sdk'],
     noarchive=False,
     optimize=0,
 )

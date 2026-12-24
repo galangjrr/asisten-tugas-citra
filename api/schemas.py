@@ -12,6 +12,8 @@ class HealthResponse(BaseModel):
     retry_in: Optional[int] = None
     # Lokasi .env yang dibaca backend, ditampilkan di UI saat API key belum disetel
     env_file: Optional[str] = None
+    # Terisi jika naskah ditulis langganan Claude pribadi, hanya di mode dev
+    writer_model: Optional[str] = None
 
 
 class PaperItem(BaseModel):

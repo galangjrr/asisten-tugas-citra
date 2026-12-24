@@ -6,6 +6,7 @@ import asyncio
 from typing import Any, Dict, List, Optional
 from google import genai
 from dotenv import load_dotenv
+from tools.claude_writer import claude_model, write_with_claude
 
 
 load_dotenv()
@@ -191,6 +192,13 @@ async def generate_with_fallback(
     Mengembalikan respons pertama yang berisi teks, atau melempar RuntimeError berisi error terakhir.
     """
     global _busy_until
+    if category == "generation" and claude_model():
+        try:
+            return await write_with_claude(contents, config)
+        except Exception as e:
+            print(f"Peringatan: Claude gagal, naskah ditulis Gemini: {type(e).__name__} {str(e)[:160]}")
+            if not os.getenv("GEMINI_API_KEY"):
+                raise RuntimeError(f"Claude gagal dan GEMINI_API_KEY belum disetel: {e}") from e
     client = get_gemini_client()
     models = await get_active_models(category)
     deadline = time.monotonic() + total_budget

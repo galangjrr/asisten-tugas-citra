@@ -8,15 +8,34 @@ import importlib.util
 import os
 import sys
 import tempfile
+import time
 from contextvars import ContextVar
 from types import SimpleNamespace
-from typing import Any
+from typing import Any, Dict
 
 # Menulis naskah panjang butuh lebih lama daripada batas per model Gemini
 CLAUDE_TIMEOUT_SECONDS = 240.0
 
 # Mesin tulis pilihan pengguna untuk permintaan yang sedang berjalan, disetel di api/routes.py
 writing_engine: ContextVar[str] = ContextVar("writing_engine", default="gemini")
+
+# Pemakaian sejak aplikasi dibuka. Jatah langganan ikut di setiap balasan Claude, tidak bisa ditanya tanpa mengirim pesan.
+usage: Dict[str, Any] = {"input_tokens": 0, "output_tokens": 0, "windows": {}, "checked_at": None}
+
+
+def record_limits(raw: Dict[str, Any]) -> None:
+    windows = {
+        name: {"used": w["utilization"], "resets_at": w["resetsAt"]}
+        for name, w in (raw.get("unifiedWindows") or {}).items()
+        if w.get("utilization") is not None and w.get("resetsAt")
+    }
+    if windows:
+        usage.update(windows=windows, checked_at=time.time())
+
+
+def record_tokens(used: Dict[str, Any]) -> None:
+    usage["input_tokens"] += sum(used.get(k) or 0 for k in ("input_tokens", "cache_creation_input_tokens", "cache_read_input_tokens"))
+    usage["output_tokens"] += used.get("output_tokens") or 0
 
 
 def claude_model() -> str:
@@ -26,13 +45,13 @@ def claude_model() -> str:
     return os.getenv("ATC_CLAUDE_MODEL", "").strip() or "sonnet"
 
 
-async def _ask(prompt: str, config: Any) -> str:
-    from claude_agent_sdk import ClaudeAgentOptions, ResultMessage, query
+async def _ask(prompt: str, system: str, effort: str) -> str:
+    from claude_agent_sdk import ClaudeAgentOptions, RateLimitEvent, ResultMessage, query
 
     options = ClaudeAgentOptions(
         model=claude_model(),
-        system_prompt=config.system_instruction,
-        effort="high" if config.thinking_config else "medium",
+        system_prompt=system,
+        effort=effort,
         # Murni menulis teks: tanpa alat, tanpa MCP, tanpa CLAUDE.md, hook, atau setelan pribadi
         tools=[],
         strict_mcp_config=True,
@@ -45,8 +64,11 @@ async def _ask(prompt: str, config: Any) -> str:
     )
     result = None
     async for message in query(prompt=prompt, options=options):
-        if isinstance(message, ResultMessage):
+        if isinstance(message, RateLimitEvent):
+            record_limits(message.rate_limit_info.raw)
+        elif isinstance(message, ResultMessage):
             result = message
+            record_tokens(message.usage or {})
     if result is None or result.is_error or not (result.result or "").strip():
         raise RuntimeError(f"Claude gagal menulis: {result.result or result.errors if result else 'tanpa hasil'}")
     return result.result
@@ -54,4 +76,17 @@ async def _ask(prompt: str, config: Any) -> str:
 
 async def write_with_claude(prompt: str, config: Any) -> SimpleNamespace:
     """Bentuk balasannya mengikuti respons Gemini, pemanggil cukup membaca .text."""
-    return SimpleNamespace(text=await asyncio.wait_for(_ask(prompt, config), CLAUDE_TIMEOUT_SECONDS))
+    effort = "high" if config.thinking_config else "medium"
+    return SimpleNamespace(text=await asyncio.wait_for(_ask(prompt, config.system_instruction, effort), CLAUDE_TIMEOUT_SECONDS))
+
+
+async def refresh_usage() -> Dict[str, Any]:
+    """Mengirim satu pesan sangat pendek supaya angka jatah langganan terbaru ikut di balasannya."""
+    before = usage["checked_at"]
+    try:
+        await asyncio.wait_for(_ask("Balas: ok", "Jawab satu kata.", "low"), 45.0)
+    except Exception:
+        # Saat jatah habis pesannya ditolak, tapi angka jatahnya tetap terkirim
+        if usage["checked_at"] == before:
+            raise
+    return usage

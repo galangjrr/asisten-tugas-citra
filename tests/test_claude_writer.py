@@ -65,3 +65,14 @@ def test_installed_app_rejects_claude(monkeypatch):
     with pytest.raises(HTTPException) as err:
         routes.select_engine("claude")
     assert err.value.status_code == 400
+
+
+def test_usage_is_recorded_from_claude_replies(monkeypatch):
+    monkeypatch.setattr(claude_writer, "usage", {"input_tokens": 0, "output_tokens": 0, "windows": {}, "checked_at": None})
+    claude_writer.record_limits({"unifiedWindows": {"five_hour": {"utilization": 0.45, "resetsAt": 1798095600}, "seven_day": {"utilization": None}}})
+    claude_writer.record_tokens({"input_tokens": 2, "cache_creation_input_tokens": 600, "cache_read_input_tokens": None, "output_tokens": 4})
+    assert claude_writer.usage["windows"] == {"five_hour": {"used": 0.45, "resets_at": 1798095600}}
+    assert (claude_writer.usage["input_tokens"], claude_writer.usage["output_tokens"]) == (602, 4)
+    # Balasan tanpa angka jatah tidak menghapus angka terakhir
+    claude_writer.record_limits({"status": "allowed"})
+    assert claude_writer.usage["windows"]

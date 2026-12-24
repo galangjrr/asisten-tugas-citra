@@ -101,6 +101,14 @@
           <option value="claude">Tulis: Claude</option>
         </select>
 
+        <details id="claude-usage" class="account-menu hidden">
+          <summary class="status-badge cursor-pointer list-none" aria-label="Pemakaian Claude"><span id="claude-usage-label" class="tabular-nums">Jatah</span></summary>
+          <div class="account-pop !p-4 w-64">
+            <div id="claude-usage-body" class="space-y-3 text-[11px] text-ink-2" aria-live="polite"></div>
+            <button type="button" id="btn-claude-usage" class="btn btn-secondary mt-4 w-full px-3 py-1.5 text-xs">Cek sekarang</button>
+          </div>
+        </details>
+
         <div id="api-status-badge" role="status" aria-live="polite" class="status-badge">
           <span class="status-dot bg-stone-400"></span>
           <span>Memeriksa Gemini</span>

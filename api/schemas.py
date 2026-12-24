@@ -1,5 +1,19 @@
-from typing import Annotated, List, Literal, Optional
+from typing import Annotated, Dict, List, Literal, Optional
 from pydantic import BaseModel, Field
+
+
+class ClaudeWindow(BaseModel):
+    # Bagian jatah yang sudah terpakai, 0 sampai 1
+    used: float
+    resets_at: int
+
+
+class ClaudeUsage(BaseModel):
+    """Token sejak aplikasi dibuka dan jatah langganan per jendela waktu, misal five_hour dan seven_day."""
+    input_tokens: int
+    output_tokens: int
+    windows: Dict[str, ClaudeWindow]
+    checked_at: Optional[float] = None
 
 
 class HealthResponse(BaseModel):
@@ -14,6 +28,7 @@ class HealthResponse(BaseModel):
     env_file: Optional[str] = None
     # Terisi jika Claude bisa dipilih sebagai mesin tulis, hanya di mode dev
     claude_model: Optional[str] = None
+    claude_usage: Optional[ClaudeUsage] = None
 
 
 class PaperItem(BaseModel):

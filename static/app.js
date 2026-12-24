@@ -131,6 +131,7 @@ const Api = {
     return this.request(url, { method: "POST", body: form });
   },
   health: () => Api.request("/api/health"),
+  checkClaudeUsage: () => Api.postJson("/api/claude-usage", {}),
   listTasks: () => Api.request("/api/tasks"),
   openTask: (id) => Api.request(`/api/tasks/${id}`),
   uploadQuestion: (file) => Api.upload("/api/upload-question-file", file),
@@ -158,6 +159,10 @@ const $ = (id) => document.getElementById(id);
 const dom = {
   statusBadge: $("api-status-badge"),
   selectEngine: $("select-engine"),
+  claudeUsage: $("claude-usage"),
+  claudeUsageLabel: $("claude-usage-label"),
+  claudeUsageBody: $("claude-usage-body"),
+  btnClaudeUsage: $("btn-claude-usage"),
   coursePill: $("course-pill"),
   coursePillCode: $("course-pill-code"),
   coursePillName: $("course-pill-name"),
@@ -460,6 +465,33 @@ const UI = {
     dom.statusBadge.append(el("span", `status-dot ${dotClass}`), el("span", "", label));
     if (model) dom.statusBadge.append(el("span", "hidden md:inline font-mono text-[10px] text-ink-3", model));
     dom.statusBadge.title = hint;
+  },
+
+  // Jendela yang waktu resetnya sudah lewat dihitung kosong lagi, karena angkanya baru diperbarui di balasan berikutnya
+  renderClaudeUsage(usage) {
+    const windows = [["five_hour", "Jatah 5 jam"], ["seven_day", "Jatah mingguan"]]
+      .filter(([key]) => usage.windows[key])
+      .map(([key, label]) => {
+        const reset = new Date(usage.windows[key].resets_at * 1000);
+        const expired = reset <= new Date();
+        return { label, reset, expired, percent: expired ? 0 : Math.round(usage.windows[key].used * 100) };
+      });
+    dom.claudeUsageLabel.textContent = windows.length ? `Jatah ${Math.max(...windows.map((w) => w.percent))}%` : "Jatah";
+    const rows = windows.map((w) => {
+      const row = el("div");
+      const head = el("p", "flex justify-between font-semibold text-ink mb-1");
+      head.append(el("span", "", w.label), el("span", "tabular-nums", `${w.percent}% terpakai`));
+      const bar = el("progress", "w-full h-1.5");
+      bar.max = 100;
+      bar.value = w.percent;
+      bar.setAttribute("aria-label", w.label);
+      const when = w.reset.toLocaleString("id-ID", { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+      row.append(head, bar, el("p", "text-ink-3", w.expired ? "Sudah reset" : `Reset ${when}`));
+      return row;
+    });
+    if (!rows.length) rows.push(el("p", "leading-relaxed", "Belum ada data. Angka muncul setelah Claude menulis, atau klik Cek sekarang."));
+    rows.push(el("p", "pt-3 border-t border-line tabular-nums", `Token sejak aplikasi dibuka: ${formatNumber(usage.input_tokens)} masuk, ${formatNumber(usage.output_tokens)} keluar`));
+    dom.claudeUsageBody.replaceChildren(...rows);
   },
 
   // ---------- Stepper ----------
@@ -1651,6 +1683,8 @@ async function checkSystemHealth() {
     dom.selectEngine.classList.toggle("hidden", !data.claude_model);
     State.engine = data.claude_model && storage.get(STORAGE.engine) === "claude" ? "claude" : "gemini";
     dom.selectEngine.value = State.engine;
+    dom.claudeUsage.classList.toggle("hidden", State.engine !== "claude");
+    if (data.claude_usage) UI.renderClaudeUsage(data.claude_usage);
     if (State.engine === "claude") {
       const hint = data.ai_state === "no_key" ? "GEMINI_API_KEY belum diisi, jadi OCR dan baca soal belum jalan." : "OCR, baca soal, dan pencarian tetap lewat Gemini.";
       UI.renderStatus("is-ready is-breathing", "Claude siap", data.claude_model, `Naskah ditulis langganan Claude kamu. ${hint}`);
@@ -1669,6 +1703,17 @@ async function checkSystemHealth() {
     UI.renderStatus("is-down", "Server offline", null, "Server lokal tidak merespons.");
   }
   healthTimer = setTimeout(checkSystemHealth, HEALTH_POLL_MS);
+}
+
+async function refreshClaudeUsage() {
+  setBusy(dom.btnClaudeUsage, true, "Mengecek");
+  try {
+    UI.renderClaudeUsage(await Api.checkClaudeUsage());
+  } catch (err) {
+    dom.claudeUsageBody.replaceChildren(el("p", "text-danger-text leading-relaxed", err.message));
+  } finally {
+    setBusy(dom.btnClaudeUsage, false);
+  }
 }
 
 // ---------- Soal ----------
@@ -2785,6 +2830,12 @@ function init() {
     storage.set(STORAGE.engine, State.engine);
     checkSystemHealth();
   });
+  dom.btnClaudeUsage.addEventListener("click", refreshClaudeUsage);
+  dom.claudeUsage.addEventListener("keydown", (e) => {
+    if (e.key !== "Escape" || !dom.claudeUsage.open) return;
+    dom.claudeUsage.open = false;
+    dom.claudeUsage.querySelector("summary").focus();
+  });
   $("btn-toggle-theme").addEventListener("click", () => {
     const next = !document.documentElement.classList.contains("dark");
     applyTheme(next);
@@ -2810,6 +2861,7 @@ function init() {
   // Menu akun ditutup saat klik di luar, Esc, atau setelah memilih tautan
   document.addEventListener("click", (e) => {
     if (dom.accountMenu.open && !dom.accountMenu.contains(e.target)) dom.accountMenu.open = false;
+    if (dom.claudeUsage.open && !dom.claudeUsage.contains(e.target)) dom.claudeUsage.open = false;
   });
   dom.accountMenu.addEventListener("keydown", (e) => {
     if (e.key !== "Escape" || !dom.accountMenu.open) return;

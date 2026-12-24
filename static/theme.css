@@ -168,6 +168,8 @@ body { transition: background-color 200ms ease, color 200ms ease; }
 .course-pill-name { font-weight: 500; overflow: hidden; text-overflow: ellipsis; }
 
 .account-menu { position: relative; }
+#claude-usage summary::-webkit-details-marker { display: none; }
+#claude-usage progress { display: block; accent-color: var(--color-emerald-text); }
 .account-chip {
   list-style: none; display: flex; align-items: center; gap: 0.5rem; cursor: pointer;
   padding: 0.1875rem 0.75rem 0.1875rem 0.1875rem; border-radius: 999px;

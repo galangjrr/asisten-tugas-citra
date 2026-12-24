@@ -73,9 +73,19 @@ def load_task_from_disk(task_id: str) -> Optional[Dict[str, Any]]:
     return None
 
 
-def list_saved_tasks(limit: int = 50) -> List[Dict[str, Any]]:
+def delete_task_from_disk(task_id: str) -> bool:
+    """Menghapus berkas tugas. False kalau berkasnya memang tidak ada."""
+    clean_id = sanitize_task_id(task_id)
+    filepath = os.path.join(TASKS_DIR, f"{clean_id}.json")
+    if not clean_id or not os.path.exists(filepath):
+        return False
+    os.remove(filepath)
+    return True
+
+
+def list_saved_tasks(limit: int = 500) -> List[Dict[str, Any]]:
     """Mengambil tugas tersimpan, yang terakhir disimpan paling atas. Berkas rusak dilewati."""
-    # shortcut: tiap berkas dibaca utuh dan hanya 50 terbaru yang tampil, buat indeks terpisah kalau daftar mulai lambat
+    # shortcut: tiap berkas dibaca utuh dan hanya 500 terbaru yang tampil, buat indeks terpisah kalau daftar mulai lambat
     with os.scandir(get_tasks_dir()) as entries:
         files = [(e.stat().st_mtime, e.name[:-5]) for e in entries if e.name.endswith(".json")]
     files.sort(reverse=True)

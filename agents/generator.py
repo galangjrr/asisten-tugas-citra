@@ -3,6 +3,7 @@ import re
 import asyncio
 from typing import Any, Dict, List, Optional
 from google.genai import types
+from tools.math_check import find_arithmetic_errors
 from tools.gemini_client import generate_with_fallback
 from tools.question_reader import count_numbered_questions, extract_required_sections, is_stem_question
 
@@ -44,6 +45,10 @@ REASONING_HINT = re.compile(
     re.I,
 )
 IMAGE_BLOCK = re.compile(r"\[Gambar:[^\]]*\]\s*")
+# Tanda pisah di antara dua operan: angka, kurung, pangkat, atau variabel satu huruf
+MATH_MINUS = re.compile(
+    r"(?:(?<=[\d)\]⁰¹²³⁴⁵⁶⁷⁸⁹])|(?<=(?<![^\W\d_])[A-Za-z]))(?P<s>[ \t]*)[—–](?=[ \t]*(?:[\d(√π∫∑]|(?:sin|cos|tan|log|ln)\b|[A-Za-z](?![^\W\d_])))"
+)
 SUPERSCRIPT = str.maketrans("0123456789-", "⁰¹²³⁴⁵⁶⁷⁸⁹⁻")
 
 
@@ -84,12 +89,17 @@ def clean_output_text(text: str) -> str:
     # Hanya nama tag yang dikenal, supaya tanda < di rumus seperti x < 5 tidak ikut terhapus.
     text = re.sub(r"(?i)<br\s*/?>|</p>\s*<p[^>]*>", "\n", text)
     text = re.sub(r"(?i)</?(?:p|div|span|b|i|u|em|strong|h[1-6]|ul|ol|li)\b[^>]*>", "", text)
+    # Tanda pisah di rumus adalah minus. Kalau ikut jadi koma, '2x – 3 = 5' tercetak '2x, 3 = 5' dan jawabannya salah.
+    text = re.sub(r"^.*=.*$", lambda m: re.sub(r"[—–]", "-", m.group(0)), text, flags=re.M)
     text = re.sub(r"(?<=\d)[ \t]*[—–][ \t]*(?=\d)", "-", text)
+    text = MATH_MINUS.sub(r"\g<s>-", text)
     text = re.sub(r"^([ \t]*)[—–][ \t]*", r"\1- ", text, flags=re.M)
     text = re.sub(r"[ \t]*[—–][ \t]*", ", ", text)
     text = re.sub(r",\s*([.,;:?!])", r"\1", text)
+    text = re.sub(r"\^\{([^{}]*)\}", r"^(\1)", text)
     text = strip_latex(text)
-    text = re.sub(r"\^\(?(-?\d+)\)?", lambda m: m.group(1).translate(SUPERSCRIPT), text)
+    # Hanya pangkat bilangan bulat yang jadi superskrip. Pangkat lain seperti e^(2x), 2^(1/2), dan x^2.5 dibiarkan utuh.
+    text = re.sub(r"\^(?:\((-?\d+)\)|(-?\d+)(?!\d|[.,]\d))", lambda m: (m.group(1) or m.group(2)).translate(SUPERSCRIPT), text)
     text = re.sub(r"\bsqrt\((\w+)\)", r"√\1", text)
     text = re.sub(r"\bsqrt\(", "√(", text)
     return text.replace("…", "...")
@@ -1086,6 +1096,12 @@ async def generate_academic_draft(
     # Model kadang tetap menempel sitasi yang tidak diminta pengguna
     for sec in sections:
         sec["content"] = finalize_text(sec["content"], quote_citations, citation_style)
+    # Soal mencari kesalahan memang mengutip hitungan yang salah, jadi tidak ikut dikoreksi
+    if is_math and not ERROR_TASK.search(topic):
+        sections = await fix_arithmetic(
+            topic, sections, language=language, papers=papers_with_content, guidelines=custom_instructions, student_name=student_name,
+            quote_citations=quote_citations, task_type=task_type, tone=tone, citation_style=citation_style,
+        )
     # Postingan forum satu bagian tidak butuh judul bagian, model kadang tetap membuatnya seperti 'IDENTIFYING MISTAKES'
     if task_type == "ut-diskusi" and len(sections) == 1:
         sections[0]["heading"] = ""
@@ -1249,6 +1265,27 @@ def build_revision_instruction(instruction: str = "", presets=(), length: str = 
     if instruction.strip():
         lines.append(instruction.strip())
     return " ".join(lines)
+
+
+async def fix_arithmetic(topic: str, sections: List[Dict[str, str]], **rewrite_options) -> List[Dict[str, str]]:
+    """Menulis ulang sekali tiap bagian yang hitungannya salah. Hasil baru dipakai hanya kalau salahnya berkurang."""
+    async def fix(index: int) -> Dict[str, str]:
+        section = sections[index]
+        errors = find_arithmetic_errors(section["content"])
+        if not errors:
+            return section
+        instruction = (
+            "Ada hitungan yang salah di bagian ini: " + "; ".join(errors[:8]) + ". Hitung ulang dari baris yang salah, lalu perbaiki semua "
+            "langkah dan jawaban akhir yang memakai hasil itu. Susunan label, baris, dan notasi tetap sama. Jangan menyebut bahwa ada perbaikan."
+        )
+        try:
+            revised = await rewrite_section(topic, sections, index, instruction=instruction, **rewrite_options)
+        except Exception as e:
+            print(f"Peringatan: gagal memperbaiki hitungan butir {index + 1}: {e}")
+            return section
+        return revised if len(find_arithmetic_errors(revised["content"])) < len(errors) else section
+
+    return list(await asyncio.gather(*(fix(i) for i in range(len(sections)))))
 
 
 def split_paragraphs(content: str):

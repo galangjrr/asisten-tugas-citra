@@ -81,3 +81,15 @@ def test_latex_cleanup_keeps_currency_and_plain_text():
     assert clean_output_text("Harga $5 naik jadi $ 10") == "Harga $5 naik jadi $ 10"
     assert clean_output_text(r"$\sqrt{16} \leq 5 \times 2$") == "√(16) ≤ 5 × 2"
     assert clean_output_text("Tanpa LaTeX tetap sama.") == "Tanpa LaTeX tetap sama."
+
+
+def test_cleanup_keeps_formulas_correct():
+    from agents.generator import clean_output_text as clean
+
+    assert clean("2x – 3 = 5") == "2x - 3 = 5"
+    assert clean("nilai (x+1) – ln x dan 2x — 3y") == "nilai (x+1) - ln x dan 2x - 3y"
+    assert clean("x·e^(2x), e^{-2x}, 2^(1/2), x^2.5") == "x·e^(2x), e^(-2x), 2^(1/2), x^2.5"
+    assert clean("x^2 + x^{10} + x^(-1)") == "x² + x¹⁰ + x⁻¹"
+    assert clean("\\frac{x^{2}+1}{2}") == "(x²+1)/(2)"
+    # Tanda pisah di kalimat biasa dan rentang tahun tetap seperti dulu
+    assert clean("konsep ini — yang penting — dipakai 2020–2021") == "konsep ini, yang penting, dipakai 2020-2021"

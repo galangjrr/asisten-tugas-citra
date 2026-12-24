@@ -31,7 +31,7 @@ from tools.module_library import list_saved_modules, load_saved_module, save_mod
 from agents.generator import generate_academic_draft, rewrite_section
 from exporters.docx_builder import create_assignment_docx
 from exporters.pdf_builder import create_assignment_pdf
-from tools.task_store import save_task_to_disk, load_task_from_disk, list_saved_tasks
+from tools.task_store import save_task_to_disk, load_task_from_disk, list_saved_tasks, delete_task_from_disk
 
 
 
@@ -249,6 +249,19 @@ async def update_task(task_id: str, payload: TaskEditRequest):
     build_task_files(task_id, task)
     save_task_to_disk(task_id, task)
     return TaskUpdateResponse(title=task["title"], sections=task["sections"], word_count=count_words(task["sections"]))
+
+
+@router.delete("/tasks/{task_id}", status_code=204)
+def delete_task(task_id: str):
+    """Menghapus naskah dari riwayat secara permanen."""
+    try:
+        deleted = delete_task_from_disk(task_id)
+    except OSError as e:
+        print(f"Error hapus tugas: {e}")
+        raise HTTPException(status_code=500, detail="Berkas naskah sedang dipakai program lain. Coba lagi sebentar.")
+    if not deleted:
+        raise HTTPException(status_code=404, detail="Naskah sudah tidak ada di laptop ini.")
+    TASKS_DB.pop(task_id, None)
 
 
 @router.post("/tasks/{task_id}/sections/{index}/rewrite", response_model=TaskUpdateResponse)

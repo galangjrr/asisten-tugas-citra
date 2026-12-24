@@ -7,7 +7,7 @@ Diturunkan dari `gcnet/assets/DESIGN.md`: palet Tokyo Light dan Tokyo Night, fon
 | Token | Light | Dark | Pakai |
 |---|---|---|---|
 | `--color-canvas-bg` | `#eeeff4` | `#1a1b26` | latar halaman |
-| `--color-surface-card` | `#fbfbfd` | `#24283b` | header, panel kanan, kartu, input |
+| `--color-surface-card` | `#fbfbfd` | `#24283b` | navbar, kartu, input |
 | `--color-surface-subtle` | `#eeeff4` | `#1e2030` | wadah di dalam kartu |
 | `--color-surface-soft` | `#e3e5ee` | `#2f3449` | tombol sekunder, badge, skeleton |
 | `--color-surface-elevated` | `#fbfbfd` | `#2a2f45` | dialog dan menu |
@@ -17,7 +17,7 @@ Diturunkan dari `gcnet/assets/DESIGN.md`: palet Tokyo Light dan Tokyo Night, fon
 | `--color-text-primary` | `#343b58` | `#c0caf5` | teks utama |
 | `--color-text-secondary` | `#565c78` | `#9aa5ce` | teks pendukung, label |
 | `--color-text-tertiary` | `#5d6380` | `#929dc6` | placeholder, metadata |
-| `--color-rail` | `#e3e5ee` | `#16161e` | rail kiri |
+| `--color-rail` | `#e3e5ee` | `#16161e` | sidebar |
 | `--color-accent-primary` | `#34548a` | `#7aa2f7` | tombol utama, tahap aktif, pilihan aktif |
 | `--color-accent-primary-fg` | `#ffffff` | `#16161e` | teks di atas accent |
 | `--color-accent-hover` | `#2a4473` | `#94b5fa` | hover tombol utama |
@@ -40,11 +40,10 @@ Accent hanya untuk aksi utama, posisi aktif, dan pilihan aktif. Hijau hanya untu
 - Tanpa label kecil huruf besar di atas judul dan tanpa nomor seksi hiasan.
 
 ## Tata letak
-- **Rail kiri 76px:** logo, empat tahap yaitu Beranda, Soal, Rujukan, Naskah, lalu tombol tema di bawah.
-- **Header 56px:** sekaligus title bar Electron. Tingginya harus sama dengan `TITLEBAR_HEIGHT` di `desktop/main.js`.
-- **Area tengah:** isi pekerjaan, lebar maksimal 56rem.
-- **Panel kanan 312 sampai 372px:** setelan atau ringkasan, tombol aksi utama selalu menempel di bawah.
-- Di bawah 860px panel kanan turun ke bawah area tengah. Di Tahap 3 panel aksi pindah ke atas naskah.
+- **Sidebar 264px:** logo, tombol Tugas baru, pencarian, riwayat naskah per waktu seperti sesi chat, lalu tombol tema di bawah. Bisa ditutup. Di jendela 1100px ke bawah sidebar tertutup dan menumpang di atas panel utama saat dibuka.
+- **Navbar 56px:** tombol sidebar, tahap Soal, Rujukan, Naskah, lalu status akun dan mesin tulis. Di Electron navbar sekaligus title bar, jadi tingginya harus sama dengan `TITLEBAR_HEIGHT` di `desktop/main.js`.
+- **Panel utama:** isi pekerjaan maksimal 56rem, dengan kartu setelan 312 sampai 372px di sisi kanan. Tombol aksi utama selalu menempel di bawah kartu.
+- Kalau lebar panel utama di bawah 800px, kartu setelan turun ke bawah isi. Di Tahap 3 kartu aksi pindah ke atas naskah.
 
 ## Radius dan spasi
 Kontrol 7px, kartu 10px, badge 20px. Spasi 4, 8, 12, 16, 20, 24. Kartu memakai garis tipis tanpa bayangan, bayangan hanya untuk menu, dialog, toast, dan lembar A4.
@@ -55,6 +54,6 @@ Kontrol 7px, kartu 10px, badge 20px. Spasi 4, 8, 12, 16, 20, 24. Kartu memakai g
 - Empat status wajib: loading, kosong, error, sukses.
 
 ## Aset
-- `static/brand/logo-mark.svg`: badge GC, di rail dan ikon tab.
+- `static/brand/logo-mark.svg`: badge GC, di sidebar dan ikon tab.
 - `static/img/hero-light.webp`, `hero-dark.webp`: potongan `lock-bg` dan `desktop-bg` gcnet, hanya di Beranda.
 - `static/img/cat-study.webp`: saat naskah disusun. `static/img/cat-empty.webp`: status kosong.

@@ -18,7 +18,8 @@ const STORAGE = {
   engine: "atc-writing-engine",
   claudeModel: "atc-claude-model",
   claudeEffort: "atc-claude-effort",
-  taskType: "atc-task-type"
+  taskType: "atc-task-type",
+  sidebar: "atc-sidebar"
 };
 
 // Jenis tugas dari layar sambutan. Memilih jenis baru memasang jalur dan gaya bawaannya, perkakas UT hanya tampil untuk mahasiswa UT.
@@ -145,6 +146,7 @@ const Api = {
   generate: (payload) => Api.postJson("/api/generate", payload),
   utLookup: (query) => Api.request(`/api/ut-course-lookup?query=${encodeURIComponent(query)}`),
   extractScreenshot: (dataUrl) => Api.postJson("/api/extract-screenshot", { image_data: dataUrl }),
+  deleteTask: (id) => Api.request(`/api/tasks/${id}`, { method: "DELETE" }),
   updateTask: (id, doc) => Api.request(`/api/tasks/${id}`, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(doc) }),
   // options: instruction, paragraph (nomor paragraf atau null), presets, length
   rewriteSection: (id, index, options) => Api.postJson(`/api/tasks/${id}/sections/${index}/rewrite`, { ...options, ...writerChoice() }),
@@ -180,6 +182,7 @@ const dom = {
   stepper: $("stepper"),
   stepWelcome: $("step-welcome"),
   historyList: $("history-list"),
+  historySearch: $("history-search"),
   taskTypeOptions: document.querySelectorAll("[data-task-type]"),
   activeTaskLabel: $("active-task-label"),
   activeTaskHint: $("active-task-hint"),
@@ -298,7 +301,6 @@ const dom = {
 };
 
 const ICON = {
-  home: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M9 22V12h6v10"/></svg>',
   pencil: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.38 3.62a1 1 0 0 1 3 3L7.37 18.64a2 2 0 0 1-.86.5l-2.87.84a.5.5 0 0 1-.62-.62l.84-2.87a2 2 0 0 1 .5-.86Z"/></svg>',
   file: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/><path d="M16 13H8"/><path d="M16 17H8"/></svg>',
   check: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>',
@@ -468,7 +470,7 @@ const UI = {
   renderStatus(dotClass, label, model, hint) {
     dom.statusBadge.replaceChildren();
     dom.statusBadge.append(el("span", `status-dot ${dotClass}`), el("span", "", label));
-    if (model) dom.statusBadge.append(el("span", "hidden md:inline text-xs text-ink-3", model));
+    if (model) dom.statusBadge.append(el("span", "hidden lg:inline text-xs text-ink-3", model));
     dom.statusBadge.title = hint;
   },
 
@@ -499,33 +501,27 @@ const UI = {
     dom.claudeUsageBody.replaceChildren(...rows);
   },
 
-  // ---------- Rail tahap ----------
+  // ---------- Tahap di navbar ----------
   renderStepper() {
     const steps = [
-      { short: "Beranda", label: "Pilih jenis tugas dan riwayat", icon: ICON.home },
       { short: "Soal", label: "Masukkan soal dan mode", icon: ICON.pencil },
       { short: "Rujukan", label: "Kurasi sumber rujukan", icon: ICON.book },
       { short: "Naskah", label: "Studio naskah dan cetak", icon: ICON.file }
     ];
-    dom.stepper.replaceChildren(...steps.map((item, n) => {
+    dom.stepper.replaceChildren(...steps.map((item, idx) => {
+      const n = idx + 1;
       const skipped = n === 2 && State.mode === "forum";
       const active = n === State.step;
       // Tahap 1 butuh jenis tugas, Tahap 3 butuh naskah atau proses tulis yang sedang jalan
-      const ready = n === 0 || (State.taskType && n <= State.maxStep && (n < 3 || State.doc || State.generating));
-      const open = Boolean(!active && !skipped && ready);
-      const done = open && n > 0 && n < State.maxStep;
-      const li = el("li", `rail-item${skipped ? " is-skipped" : ""}`);
-      const btn = el("button", "rail-btn");
+      const open = Boolean(!active && !skipped && State.taskType && n <= State.maxStep && (n < 3 || State.doc || State.generating));
+      const done = open && n < State.maxStep;
+      const li = el("li", skipped ? "is-skipped" : "");
+      const btn = el("button", `step-btn${done ? " is-done" : ""}`);
       btn.type = "button";
       btn.disabled = !open;
       if (active) btn.setAttribute("aria-current", "step");
-      btn.innerHTML = item.icon;
+      btn.innerHTML = done ? ICON.check : item.icon;
       btn.append(el("span", "", item.short));
-      if (done) {
-        const check = el("span", "rail-check");
-        check.innerHTML = ICON.check;
-        btn.append(check);
-      }
       btn.title = skipped ? "Dilewati untuk jalur forum" : item.label;
       btn.setAttribute("aria-label", `${item.short}: ${item.label}${done ? ", selesai" : ""}${skipped ? ", dilewati untuk jalur forum" : ""}`);
       if (open) btn.addEventListener("click", () => goStep(n));
@@ -568,28 +564,57 @@ const UI = {
     dom.historyList.replaceChildren(row);
   },
 
+  // Daftar naskah dikelompokkan per waktu seperti riwayat chat, yang terakhir disimpan paling atas
   renderHistory() {
     if (!State.history.length) {
-      const empty = el("div", "empty-state");
-      empty.innerHTML = '<img src="/static/img/cat-empty.webp" alt="" width="88" height="88">';
+      const empty = el("div", "text-center px-3 pt-8");
+      empty.innerHTML = '<img src="/static/img/cat-empty.webp" alt="" width="72" height="72" class="mx-auto mb-3">';
       empty.append(el("p", "text-sm font-bold", "Belum ada naskah"), el("p", "text-xs text-ink-2 mt-1", "Setiap naskah yang selesai ditulis otomatis tersimpan di sini."));
       dom.historyList.replaceChildren(empty);
       return;
     }
-    const list = el("ul", "panel home-list !p-0 overflow-hidden");
-    list.append(...State.history.map((task) => {
-      const type = TASK_TYPES[task.task_type];
-      const date = new Date(task.saved_at * 1000).toLocaleString("id-ID", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" });
-      const meta = [task.course_name, type && type.label, `${formatNumber(task.word_count)} kata`, date].filter(Boolean).join(" · ");
-      const btn = el("button", "home-row !block !py-3");
-      btn.type = "button";
-      btn.append(el("span", "block text-sm font-bold text-ink truncate", task.title), el("span", "block text-xs text-ink-3 mt-0.5", meta));
-      btn.addEventListener("click", () => openHistoryTask(task));
-      const li = el("li");
-      li.append(btn);
-      return li;
-    }));
-    dom.historyList.replaceChildren(list);
+    const words = dom.historySearch.value.toLowerCase().split(/\s+/).filter(Boolean);
+    const shown = State.history.filter((t) => {
+      const text = `${t.title} ${t.course_name} ${t.topic}`.toLowerCase();
+      return words.every((w) => text.includes(w));
+    });
+    if (!shown.length) {
+      dom.historyList.replaceChildren(el("p", "text-xs text-ink-2 px-2.5 pt-4", "Tidak ada naskah yang cocok."));
+      return;
+    }
+    const nodes = [];
+    let lastGroup = "";
+    let list = null;
+    shown.forEach((task) => {
+      const group = historyGroup(task.saved_at);
+      if (group !== lastGroup) {
+        list = el("ul");
+        nodes.push(el("h2", "", group), list);
+        lastGroup = group;
+      }
+      list.append(UI.buildHistoryItem(task));
+    });
+    dom.historyList.replaceChildren(...nodes);
+  },
+
+  buildHistoryItem(task) {
+    const type = TASK_TYPES[task.task_type];
+    const date = new Date(task.saved_at * 1000).toLocaleString("id-ID", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" });
+    const li = el("li", "history-item");
+    const btn = el("button", "history-open");
+    btn.type = "button";
+    btn.title = `${task.title}\n${formatNumber(task.word_count)} kata, disimpan ${date}`;
+    if (task.task_id === State.taskId) btn.setAttribute("aria-current", "true");
+    btn.append(el("span", "history-title", task.title), el("span", "history-meta", task.course_name || (type && type.label) || `${formatNumber(task.word_count)} kata`));
+    btn.addEventListener("click", () => openHistoryTask(task));
+    const remove = el("button", "history-delete");
+    remove.type = "button";
+    remove.innerHTML = ICON.trash;
+    remove.title = "Hapus naskah";
+    remove.setAttribute("aria-label", `Hapus ${task.title}`);
+    remove.addEventListener("click", () => deleteHistoryTask(task));
+    li.append(btn, remove);
+    return li;
   },
 
   renderTaskType() {
@@ -1053,6 +1078,10 @@ const UI = {
 
   renderDocument() {
     const doc = State.doc;
+    // Judul yang baru diubah langsung terlihat di sidebar tanpa memuat ulang riwayat
+    const entry = State.history.find((t) => t.task_id === State.taskId);
+    if (entry) Object.assign(entry, { title: doc.title, word_count: doc.wordCount });
+    UI.renderHistory();
     dom.resultTitle.textContent = doc.title;
     UI.renderStats();
     dom.paper.replaceChildren(UI.buildTitleBlock());
@@ -1646,7 +1675,6 @@ function goStep(n) {
   if (n > 0) State.maxStep = Math.max(State.maxStep, n);
   UI.clearAlert();
   UI.showStep(n);
-  if (n === 0) loadHistory();
   if (n === 2) UI.renderStep2();
 }
 
@@ -2468,6 +2496,7 @@ async function generate() {
     if (!data.success) throw new ApiError("Naskah gagal disusun. Coba sekali lagi.", 500);
     UI.renderPipeline(5);
     showTask(data, payload.answer_spec);
+    loadHistory();
     UI.toast("Naskah selesai disusun");
     if (data.skipped_sources.length) {
       UI.showAlert("Sebagian rujukan tidak dipakai", `PDF dan abstraknya tidak bisa dibaca, jadi tidak disitir dan tidak masuk daftar pustaka: ${data.skipped_sources.join("; ")}.`);
@@ -2529,6 +2558,9 @@ function hasUnsavedInput() {
 
 async function openHistoryTask(task) {
   if (State.openingTask) return;
+  if (isNarrow()) setSidebar(false);
+  // Naskah yang sedang terbuka cukup ditampilkan lagi, editan soal di Tahap 1 tidak ditimpa
+  if (task.task_id === State.taskId && State.doc && !State.generating) return goStep(3);
   if (State.generating || State.docBusy) {
     UI.toast("Tunggu naskah yang sedang diproses selesai dulu");
     return;
@@ -2549,6 +2581,46 @@ async function openHistoryTask(task) {
   } finally {
     State.openingTask = false;
   }
+}
+
+async function deleteHistoryTask(task) {
+  if (State.generating || State.docBusy) {
+    UI.toast("Tunggu naskah yang sedang diproses selesai dulu");
+    return;
+  }
+  if (!(await UI.confirm({
+    title: "Hapus naskah ini?",
+    message: `"${task.title}" dihapus permanen dari laptop dan tidak bisa dikembalikan. Berkas Word atau PDF yang sudah kamu unduh tetap aman.`,
+    okLabel: "Hapus"
+  }))) return;
+  try {
+    await Api.deleteTask(task.task_id);
+  } catch (err) {
+    if (err.status !== 404) return UI.showError("Naskah gagal dihapus", err, () => deleteHistoryTask(task));
+  }
+  State.history = State.history.filter((t) => t.task_id !== task.task_id);
+  if (task.task_id === State.taskId) resetTask();
+  UI.renderHistory();
+  UI.toast("Naskah dihapus");
+}
+
+// Judul kelompok riwayat. Selisih dihitung per tanggal kalender, bukan per 24 jam.
+function historyGroup(savedAt) {
+  const date = new Date(savedAt * 1000);
+  const days = Math.round((new Date().setHours(0, 0, 0, 0) - new Date(date).setHours(0, 0, 0, 0)) / 86400000);
+  if (days <= 0) return "Hari ini";
+  if (days === 1) return "Kemarin";
+  if (days <= 7) return "7 hari terakhir";
+  return date.toLocaleString("id-ID", { month: "long", year: "numeric" });
+}
+
+// ---------- Sidebar ----------
+const NARROW = window.matchMedia("(max-width: 1100px)");
+const isNarrow = () => NARROW.matches;
+
+function setSidebar(open) {
+  document.body.dataset.sidebar = open ? "open" : "closed";
+  $("btn-toggle-sidebar").setAttribute("aria-expanded", String(open));
 }
 
 // Mengisi lagi Tahap 1 dan 2 supaya Tulis ulang semua memakai soal, setelan, dan rujukan tugas yang dibuka
@@ -2774,12 +2846,21 @@ async function regenerateAll() {
 }
 
 async function startNewTask() {
-  const ok = await UI.confirm({
+  if (State.generating || State.docBusy) {
+    UI.toast("Tunggu naskah yang sedang diproses selesai dulu");
+    return;
+  }
+  if (hasUnsavedInput() && !(await UI.confirm({
     title: "Mulai tugas baru?",
-    message: "Soal dan rujukan dibersihkan dari layar. Naskah ini tetap bisa dibuka lagi dari Riwayat tugas. Nama dan NIM tetap diingat.",
+    message: "Soal dan bahan yang sedang kamu isi belum jadi naskah, jadi akan hilang. Nama dan NIM tetap diingat.",
     okLabel: "Mulai baru"
-  });
-  if (!ok) return;
+  }))) return;
+  if (isNarrow()) setSidebar(false);
+  resetTask();
+}
+
+// Membersihkan layar dan kembali ke pilihan jenis tugas
+function resetTask() {
   State.questionFileName = "";
   setQuestionText("");
   storage.remove(STORAGE.draft);
@@ -2802,6 +2883,7 @@ async function startNewTask() {
   UI.selectQuestionTab("type");
   State.maxStep = 1;
   goStep(0);
+  UI.renderHistory();
 }
 
 // ---------- Tema dan jendela desktop ----------
@@ -3053,6 +3135,27 @@ function init() {
   dom.btnRegenerate.addEventListener("click", regenerateAll);
   $("btn-new-task").addEventListener("click", startNewTask);
 
+  // Sidebar riwayat
+  dom.historySearch.addEventListener("input", UI.renderHistory);
+  setSidebar(!isNarrow() && storage.get(STORAGE.sidebar) !== "closed");
+  NARROW.addEventListener("change", () => setSidebar(!isNarrow() && storage.get(STORAGE.sidebar) !== "closed"));
+  $("btn-toggle-sidebar").addEventListener("click", (e) => {
+    e.stopPropagation();
+    const open = document.body.dataset.sidebar !== "open";
+    setSidebar(open);
+    if (!isNarrow()) storage.set(STORAGE.sidebar, open ? "open" : "closed");
+    if (open) $("btn-new-task").focus();
+  });
+  // Di jendela sempit sidebar menutupi panel utama, jadi klik di luar atau Esc menutupnya
+  document.addEventListener("click", (e) => {
+    if (isNarrow() && document.body.dataset.sidebar === "open" && e.target.isConnected && !e.target.closest("#sidebar, dialog")) setSidebar(false);
+  });
+  $("sidebar").addEventListener("keydown", (e) => {
+    if (e.key !== "Escape" || !isNarrow()) return;
+    setSidebar(false);
+    $("btn-toggle-sidebar").focus();
+  });
+
   // Layar sambutan
   dom.taskTypeOptions.forEach((btn) => btn.addEventListener("click", () => selectTaskType(btn.dataset.taskType)));
   dom.btnChangeTaskType.addEventListener("click", () => goStep(0));
@@ -3064,6 +3167,7 @@ function init() {
   if (TASK_TYPES[savedTaskType]) State.taskType = savedTaskType;
   UI.renderTaskType();
   goStep(0);
+  loadHistory();
   checkSystemHealth();
 }
 

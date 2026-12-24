@@ -95,3 +95,13 @@ def test_foreign_origin_is_rejected():
 def test_question_upload_size_limit():
     files = {"file": ("soal.txt", b"a" * (MAX_READING_DOC_BYTES + 1), "text/plain")}
     assert client.post("/api/upload-question-file", files=files).status_code == 413
+
+
+def test_delete_task_removes_file_and_memory():
+    routes.CACHED_PAPERS["a"] = paper("a", "Abstrak asli dari penerbit.")
+    keep, gone = (generate(["a"]).json()["task_id"] for _ in range(2))
+    assert client.delete(f"/api/tasks/{gone}").status_code == 204
+    assert client.get(f"/api/tasks/{gone}").status_code == 404
+    assert client.delete(f"/api/tasks/{gone}").status_code == 404
+    assert client.delete(f"/api/tasks/{keep}", headers={"Origin": "https://evil.example"}).status_code == 403
+    assert [t["task_id"] for t in client.get("/api/tasks").json()["tasks"]] == [keep]

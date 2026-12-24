@@ -118,13 +118,11 @@ def get_task_or_404(task_id: str) -> Dict[str, Any]:
         task = load_task_from_disk(task_id)
         if task:
             TASKS_DB[task_id] = task
-            docx_ok = task.get("docx_path") and os.path.exists(task["docx_path"])
-            pdf_ok = task.get("pdf_path") and os.path.exists(task["pdf_path"])
-            if not docx_ok or not pdf_ok:
-                try:
-                    build_task_files(task_id, task)
-                except Exception as e:
-                    print(f"Peringatan: Gagal merakit ulang berkas untuk tugas {task_id}: {e}")
+            # Selalu dirakit ulang, karena berkas lama di disk bisa berasal dari versi aplikasi yang format ekspornya masih salah
+            try:
+                build_task_files(task_id, task)
+            except Exception as e:
+                print(f"Peringatan: Gagal merakit ulang berkas untuk tugas {task_id}: {e}")
     if not task:
         raise HTTPException(status_code=404, detail="Naskah tidak ditemukan. Silakan periksa kembali ID tugas atau buat tugas baru.")
     return task

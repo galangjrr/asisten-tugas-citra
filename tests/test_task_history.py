@@ -105,3 +105,13 @@ def test_delete_task_removes_file_and_memory():
     assert client.delete(f"/api/tasks/{gone}").status_code == 404
     assert client.delete(f"/api/tasks/{keep}", headers={"Origin": "https://evil.example"}).status_code == 403
     assert [t["task_id"] for t in client.get("/api/tasks").json()["tasks"]] == [keep]
+
+
+def test_old_export_files_are_rebuilt_after_restart():
+    routes.CACHED_PAPERS["a"] = paper("a", "Abstrak asli dari penerbit.")
+    task_id = generate(["a"]).json()["task_id"]
+    path = routes.TASKS_DB[task_id]["pdf_path"]
+    with open(path, "wb") as f:
+        f.write(b"berkas versi lama")
+    routes.TASKS_DB.clear()
+    assert client.get(f"/api/download/pdf/{task_id}").content.startswith(b"%PDF")

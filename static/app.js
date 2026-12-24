@@ -1158,7 +1158,28 @@ const UI = {
   // Satu baris naskah jadi satu alinea. Butir bernomor dan daftar tidak diberi indentasi.
   fillParagraphs(container, content) {
     const LIST_LINE = /^(\d{1,2}[.)]|[a-hA-H][.)]|[-•*])\s/;
-    container.replaceChildren(...(content || "").split(/\n+/).filter((l) => l.trim()).map((line) => {
+    const lines = (content || "").split(/\n+/).filter((l) => l.trim());
+    const rows = lines.map(matrixCells);
+    // Minimal dua baris berurutan dengan jumlah kolom sama, aturannya sama dengan tools/table_text.py
+    const sameTable = (a, b) => Boolean(rows[a] && rows[b] && rows[a].length === rows[b].length);
+    let widths = [];
+    container.replaceChildren(...lines.map((line, i) => {
+      if (sameTable(i, i - 1) || sameTable(i, i + 1)) {
+        if (!sameTable(i, i - 1)) {
+          let end = i;
+          while (sameTable(end, end + 1)) end += 1;
+          widths = rows[i].map((_, c) => Math.max(...rows.slice(i, end + 1).map((r) => r[c].length)));
+        }
+        // Tiap baris tetap satu <p> karena nomor paragraf dipakai fitur tulis ulang
+        const row = el("p", `matrix-row${sameTable(i, i - 1) ? "" : " is-first"}${sameTable(i, i + 1) ? "" : " is-last"}`);
+        row.dataset.text = line.trim();
+        rows[i].forEach((cell, c) => {
+          const node = el("span", "", cell);
+          node.style.flexBasis = `calc(${widths[c]}ch + 1.5rem)`;
+          row.append(node);
+        });
+        return row;
+      }
       const p = el("p", LIST_LINE.test(line.trim()) ? "no-indent" : "");
       UI.appendWithCitations(p, line.trim());
       return p;
@@ -1289,7 +1310,7 @@ const UI = {
     scope.id = `${uid}-scope`;
     scope.append(new Option("Seluruh bagian ini", ""));
     paragraphs.forEach((p, i) => {
-      const text = p.textContent.trim();
+      const text = p.dataset.text || p.textContent.trim();
       scope.append(new Option(`Paragraf ${i + 1}: ${text.length > 60 ? `${text.slice(0, 60)}...` : text}`, String(i)));
     });
     const scopeWrap = el("div");
@@ -2602,6 +2623,16 @@ async function deleteHistoryTask(task) {
   if (task.task_id === State.taskId) resetTask();
   UI.renderHistory();
   UI.toast("Naskah dihapus");
+}
+
+// Sel dari baris matriks seperti '2 | 0 | -1' atau '| 2 0 -1 |'. Rumus seperti P(A | B) dan |x| mengembalikan null.
+function matrixCells(line) {
+  const text = line.trim();
+  const framed = text.match(/^\|(.+)\|$/);
+  let cells = (framed ? framed[1] : text).split(/\s\|\s/).map((c) => c.trim());
+  if (framed && cells.length === 1 && !cells[0].includes("|")) cells = cells[0].split(/\s+/);
+  const isText = (c) => c.includes("|") || ["×", "=", "+", "-"].includes(c) || c.endsWith("=") || c.split("(").length !== c.split(")").length;
+  return cells.length < 2 || cells.some(isText) ? null : cells;
 }
 
 // Judul kelompok riwayat. Selisih dihitung per tanggal kalender, bukan per 24 jam.

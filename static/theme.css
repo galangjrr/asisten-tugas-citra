@@ -418,6 +418,10 @@ select.field { cursor: pointer; }
 .paper .paper-heading { font-size: 1rem; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; margin-bottom: 0.625rem; }
 .paper p { text-indent: 2em; margin: 0 0 0.55em; text-align: justify; hyphens: auto; }
 .paper p.no-indent { text-indent: 0; }
+.paper p.matrix-row { display: flex; margin: 0; text-indent: 0; text-align: center; hyphens: none; }
+.paper p.matrix-row.is-first { margin-top: 0.35em; }
+.paper p.matrix-row.is-last { margin-bottom: 0.9em; }
+.matrix-row span { flex: 0 1 auto; min-width: 2.25rem; padding: 0.1em 0.5em; border: 1px solid currentColor; margin: 0 0 -1px -1px; overflow-wrap: anywhere; }
 .paper .paper-refs { margin-top: 2.5rem; padding-top: 1.25rem; border-top: 1px solid #d5d8e4; }
 .paper .paper-refs li { padding-left: 2em; text-indent: -2em; font-size: 15px; line-height: 1.6; margin-bottom: 0.5rem; border-radius: 4px; transition: background-color 600ms ease; }
 .paper .paper-refs li.is-flash { background: #d5e5cd; }

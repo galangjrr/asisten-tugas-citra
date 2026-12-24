@@ -69,6 +69,11 @@
         <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"/><path d="M12 5v14"/></svg>
         Tugas baru
       </button>
+      <nav aria-label="Pintasan">
+        <button type="button" id="btn-home" class="side-link"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m3 10 9-7 9 7v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1z"/><path d="M9 21v-8h6v8"/></svg><span>Beranda</span></button>
+        <a href="https://elearning.ut.ac.id/" target="_blank" rel="noopener" class="side-link"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4"/><path d="m10 17 5-5-5-5"/><path d="M15 12H3"/></svg><span>Tuton</span><small id="side-tuton-status"></small></a>
+        <a href="https://pustaka.ut.ac.id/lib/ruangbaca/" target="_blank" rel="noopener" class="side-link"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 7v14"/><path d="M3 18a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h5a4 4 0 0 1 4 4 4 4 0 0 1 4-4h5a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1h-6a3 3 0 0 0-3 3 3 3 0 0 0-3-3z"/></svg><span>Ruang Baca Virtual</span></a>
+      </nav>
       <label for="history-search" class="sr-only">Cari riwayat</label>
       <input type="search" id="history-search" class="field" placeholder="Cari judul, matkul, atau soal" autocomplete="off">
     </div>
@@ -314,43 +319,47 @@
         <!-- Panel kanan: semua setelan, tombol aksi selalu terlihat -->
         <aside class="side" aria-label="Setelan naskah">
           <div class="side-scroll">
-            <fieldset class="side-block">
-              <legend class="sr-only">Jalur pengerjaan</legend>
-              <h2 class="side-title mb-2" aria-hidden="true">Sumber jawaban</h2>
-              <div class="space-y-1">
-                <label class="option"><input type="radio" name="mode" value="forum" class="sr-only"><span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 9a2 2 0 0 1-2 2H6l-4 4V4a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2z"/><path d="M18 9h2a2 2 0 0 1 2 2v11l-4-4h-6a2 2 0 0 1-2-2v-1"/></svg><b>Forum Diskusi Kampus</b><small>Tanpa bab, siap disalin ke forum</small></span></label>
-                <label class="option"><input type="radio" name="mode" value="bahan" class="sr-only"><span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M16 8.2A2.22 2.22 0 0 0 17.8 10 2.22 2.22 0 0 0 20 8.2V4a2 2 0 0 0-2-2h-2a2 2 0 0 0-2 2z"/><path d="M4 2h2a2 2 0 0 1 2 2v16a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2Z"/><path d="M8 7h4"/><path d="M12 2h0a2 2 0 0 1 2 2v16a2 2 0 0 1-2 2h0"/><path d="M20 14v6a2 2 0 0 1-2 2h-2a2 2 0 0 1-2-2v-6"/></svg><b>Bahan Dosen atau Modul</b><small>Cerpen, bab buku, atau modul kuliah</small></span></label>
-                <label class="option"><input type="radio" name="mode" value="jurnal" class="sr-only"><span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 18h8"/><path d="M3 22h18"/><path d="M14 22a7 7 0 1 0 0-14h-1"/><path d="M9 14h2"/><path d="M9 12a2 2 0 0 1-2-2V6h6v4a2 2 0 0 1-2 2Z"/><path d="M12 6V3a1 1 0 0 0-1-1H9a1 1 0 0 0-1 1v3"/></svg><b>Riset Jurnal Ilmiah</b><small>Artikel terbuka dari OpenAlex</small></span></label>
+            <div class="side-block space-y-5">
+              <!-- Hasil baca soal, supaya kelihatan setelan di bawahnya datang dari mana -->
+              <p id="answer-spec-note" class="note" aria-live="polite"></p>
+              <div>
+                <h2 class="side-title mb-2" id="mode-label">Sumber jawaban</h2>
+                <div role="radiogroup" aria-labelledby="mode-label" aria-describedby="mode-hint" class="flex flex-wrap gap-1.5">
+                  <label class="pill"><input type="radio" name="mode" value="forum" class="sr-only"><span>Tanpa sumber</span></label>
+                  <label class="pill"><input type="radio" name="mode" value="bahan" class="sr-only"><span>Modul / buku</span></label>
+                  <label class="pill"><input type="radio" name="mode" value="jurnal" class="sr-only"><span>Jurnal</span></label>
+                </div>
+                <p id="mode-hint" class="text-xs text-ink-2 mt-2"></p>
               </div>
-            </fieldset>
-            <div id="details-tone" class="side-block">
-              <h2 class="side-title mb-2" id="tone-label">Gaya bahasa</h2>
-              <div role="radiogroup" aria-labelledby="tone-label" class="space-y-0.5">
-                <label class="option option-brief" title="Pendapat pribadi yang hangat, pas untuk forum diskusi"><input type="radio" name="tone" value="opini reflektif" class="sr-only"><span><i class="option-dot" aria-hidden="true"></i><b>Opini reflektif</b><small>Pendapat pribadi yang hangat, pas untuk forum diskusi</small></span></label>
-                <label class="option option-brief" title="Bahasa baku standar tugas kuliah"><input type="radio" name="tone" value="akademis formal" class="sr-only"><span><i class="option-dot" aria-hidden="true"></i><b>Akademis formal lugas</b><small>Bahasa baku standar tugas kuliah</small></span></label>
-                <label class="option option-brief" title="Membandingkan teori dan kasus lalu mengambil sikap"><input type="radio" name="tone" value="analisis kritis" class="sr-only"><span><i class="option-dot" aria-hidden="true"></i><b>Analisis kritis tajam</b><small>Membandingkan teori dan kasus lalu mengambil sikap</small></span></label>
-                <label class="option option-brief" title="Esai bertutur yang menelusuri gagasan"><input type="radio" name="tone" value="eksploratif" class="sr-only"><span><i class="option-dot" aria-hidden="true"></i><b>Eksploratif mengalir</b><small>Esai bertutur yang menelusuri gagasan</small></span></label>
-                <label class="option option-brief" title="Tugas berbentuk surat dengan salam pembuka dan penutup"><input type="radio" name="tone" value="surat personal" class="sr-only"><span><i class="option-dot" aria-hidden="true"></i><b>Surat personal</b><small>Tugas berbentuk surat dengan salam pembuka dan penutup</small></span></label>
+              <div id="details-tone">
+                <h2 class="side-title mb-2" id="tone-label">Gaya bahasa</h2>
+                <div role="radiogroup" aria-labelledby="tone-label" aria-describedby="tone-hint" class="flex flex-wrap gap-1.5">
+                  <label class="pill"><input type="radio" name="tone" value="akademis formal" class="sr-only"><span>Formal</span></label>
+                  <label class="pill"><input type="radio" name="tone" value="opini reflektif" class="sr-only"><span>Opini</span></label>
+                  <label class="pill"><input type="radio" name="tone" value="analisis kritis" class="sr-only"><span>Kritis</span></label>
+                  <label class="pill"><input type="radio" name="tone" value="eksploratif" class="sr-only"><span>Cerita</span></label>
+                  <label class="pill"><input type="radio" name="tone" value="surat personal" class="sr-only"><span>Surat</span></label>
+                </div>
+                <p id="tone-hint" class="text-xs text-ink-2 mt-2"></p>
               </div>
             </div>
             <details id="details-spec" class="disclosure">
               <summary>
-                <span class="disclosure-label">Format dan panjang</span>
+                <span class="disclosure-label">Bentuk dan panjang</span>
                 <span id="spec-summary" class="disclosure-value"></span>
               </summary>
-              <div class="disclosure-body space-y-6">
-                <p id="answer-spec-note" class="note" aria-live="polite"></p>
-
+              <div class="disclosure-body space-y-5">
                 <div class="grid grid-cols-2 gap-3">
                   <div class="col-span-2">
-                    <label for="spec-answer-type" class="label">Jenis jawaban</label>
+                    <label for="spec-answer-type" class="label">Bentuk jawaban</label>
                     <select id="spec-answer-type" class="field">
-                      <option value="">Otomatis sesuai soal</option>
-                      <option value="jawaban_bernomor">Uraian per nomor soal</option>
-                      <option value="jawaban_singkat">Jawaban singkat atau hitungan</option>
-                      <option value="uraian">Uraian atau analisis bebas</option>
-                      <option value="esai">Esai mengalir</option>
+                      <option value="">Otomatis</option>
+                      <option value="jawaban_bernomor">Per nomor soal</option>
+                      <option value="jawaban_singkat">Jawaban singkat</option>
+                      <option value="uraian">Uraian bebas</option>
+                      <option value="esai">Esai</option>
                       <option value="makalah">Makalah berbab</option>
+                      <option value="mengalir">Diskusi bersubjudul</option>
                       <option value="terjemahan">Terjemahan</option>
                     </select>
                   </div>
@@ -359,23 +368,12 @@
                     <input type="number" id="spec-question-count" min="1" max="50" placeholder="Otomatis" inputmode="numeric" class="field tabular-nums">
                   </div>
                   <div>
-                    <label for="spec-language" class="label">Bahasa naskah</label>
+                    <label for="spec-language" class="label">Bahasa</label>
                     <select id="spec-language" class="field">
                       <option value="">Otomatis</option>
                       <option value="id">Indonesia</option>
                       <option value="en">Inggris</option>
                     </select>
-                  </div>
-                </div>
-
-                <div id="format-wrapper">
-                  <p class="label" id="format-label">Susunan naskah</p>
-                  <div role="radiogroup" aria-labelledby="format-label" class="flex flex-wrap gap-1.5">
-                    <label class="pill"><input type="radio" name="format" value="otomatis" class="sr-only" checked><span>Otomatis</span></label>
-                    <label class="pill"><input type="radio" name="format" value="makalah" class="sr-only"><span>Makalah Bab I sampai III</span></label>
-                    <label class="pill"><input type="radio" name="format" value="bernomor" class="sr-only"><span>Jawaban bernomor</span></label>
-                    <label class="pill"><input type="radio" name="format" value="esai" class="sr-only"><span>Esai tanpa bab</span></label>
-                    <label class="pill"><input type="radio" name="format" value="mengalir" class="sr-only"><span>Diskusi bersubjudul</span></label>
                   </div>
                 </div>
 
@@ -399,52 +397,36 @@
                   <p id="spec-word-summary" class="text-xs text-ink-2 tabular-nums mt-2" aria-live="polite"></p>
                 </fieldset>
 
-                <div class="grid gap-3">
-                  <div id="length-target-wrapper" class="space-y-3">
-                    <div>
-                      <label for="select-length" class="label">Target panjang</label>
-                      <select id="select-length" class="field">
-                        <option value="ringkas">Ringkas, sekitar 400 kata</option>
-                        <option value="sedang" selected>Sedang, sekitar 950 kata</option>
-                        <option value="panjang">Panjang, sekitar 1.800 kata</option>
-                        <option value="kustom">Tentukan sendiri</option>
-                      </select>
-                    </div>
-                    <div id="custom-words-wrapper" class="hidden">
-                      <label for="input-custom-words" class="label">Jumlah kata target</label>
-                      <input type="number" id="input-custom-words" min="200" max="5000" step="50" value="1200" inputmode="numeric" class="field tabular-nums">
-                    </div>
-                  </div>
+                <div id="length-target-wrapper" class="space-y-3">
                   <div>
-                    <label for="select-depth" class="label">Kedalaman penjelasan</label>
-                    <select id="select-depth" class="field">
-                      <option value="standar">Standar, seimbang</option>
-                      <option value="ringkas">Padat dan langsung ke inti</option>
-                      <option value="elaboratif">Mendalam dengan alasan dan bukti</option>
+                    <label for="select-length" class="label">Panjang</label>
+                    <select id="select-length" class="field">
+                      <option value="ringkas">Ringkas, sekitar 400 kata</option>
+                      <option value="sedang" selected>Sedang, sekitar 950 kata</option>
+                      <option value="panjang">Panjang dan mendalam, sekitar 1.800 kata</option>
+                      <option value="kustom">Tentukan sendiri</option>
                     </select>
+                  </div>
+                  <div id="custom-words-wrapper" class="hidden">
+                    <label for="input-custom-words" class="label">Jumlah kata</label>
+                    <input type="number" id="input-custom-words" min="200" max="5000" step="50" value="1200" inputmode="numeric" class="field tabular-nums">
                   </div>
                 </div>
 
-                <div>
-                  <label for="select-citation" class="label">Cara mencantumkan rujukan</label>
-                  <select id="select-citation" class="field" aria-describedby="citation-hint">
-                    <option value="teks">Sitasi di dalam teks dan daftar pustaka</option>
-                    <option value="kutipan">Sitasi di dalam teks, juga setelah setiap kutipan</option>
-                    <option value="daftar">Daftar pustaka saja, tanpa sitasi di dalam teks</option>
+                <div id="citation-wrapper">
+                  <label for="select-citation" class="label">Penulisan rujukan</label>
+                  <select id="select-citation" class="field">
+                    <option value="teks">Di dalam teks dan daftar pustaka</option>
+                    <option value="kutipan">Di dalam teks, termasuk tiap kutipan</option>
+                    <option value="daftar">Daftar pustaka saja</option>
                   </select>
-                  <p id="citation-hint" class="text-xs text-ink-3 mt-1">Berlaku untuk rujukan yang dipilih di Tahap 2. Pilih daftar pustaka saja kalau dosen atau tutor hanya meminta referensi di akhir.</p>
-                  <!-- Daftar pustaka hanya berisi sumber yang isinya dibaca, jadi jalur forum tanpa bahan diarahkan ke Jalur Bahan -->
-                  <div id="citation-forum-note" class="hidden note mt-2 flex flex-wrap items-center gap-3">
-                    <p class="flex-1 min-w-[14rem]">Jalur forum menulis tanpa bahan, jadi naskah tanpa sitasi dan daftar pustaka. Kalau tutor meminta referensi, pakai Jalur Bahan lalu masukkan modul BMP lewat unggah berkas atau jepret RBV, supaya isi jawaban benar-benar dari modul.</p>
-                    <button type="button" id="btn-switch-bahan" class="btn btn-secondary px-3 py-1.5 text-xs">Pakai Jalur Bahan</button>
-                  </div>
                 </div>
               </div>
             </details>
 
             <details id="details-notes" class="disclosure">
               <summary>
-                <span class="disclosure-label">Catatan atau rubrik dosen</span>
+                <span class="disclosure-label">Catatan dosen</span>
                 <span id="notes-summary" class="disclosure-value">Opsional</span>
               </summary>
               <div class="disclosure-body">
@@ -456,7 +438,7 @@
 
             <details id="details-identity" class="disclosure">
               <summary>
-                <span class="disclosure-label">Identitas mahasiswa</span>
+                <span class="disclosure-label">Nama dan NIM</span>
                 <span id="identity-summary" class="disclosure-value"></span>
               </summary>
               <div class="disclosure-body">
@@ -475,16 +457,15 @@
                     <p id="course-name-hint" class="text-xs text-ink-3 mt-1">Kode mata kuliah UT otomatis diganti namanya dan tampil di bagian atas.</p>
                   </div>
                 </div>
-                <p class="text-xs text-ink-3 mt-2">Dicetak di bawah judul dan jadi nama berkas unduhan. Nama dan NIM tersimpan otomatis untuk tugas berikutnya.</p>
+                <p class="text-xs text-ink-3 mt-2">Dicetak di bawah judul naskah. Nama dan NIM diingat untuk tugas berikutnya.</p>
               </div>
             </details>
           </div>
           <div class="side-foot">
             <button type="submit" id="btn-primary-action" class="btn btn-primary w-full px-4 py-3 text-sm">
-              <span id="primary-action-label">Lanjut: Cari Jurnal Ilmiah</span>
+              <span id="primary-action-label">Lanjut cari jurnal</span>
               <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg>
             </button>
-            <p id="primary-action-hint" class="text-xs text-ink-2 mt-3 leading-relaxed"></p>
           </div>
         </aside>
       </form>

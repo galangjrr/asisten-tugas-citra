@@ -40,9 +40,10 @@ Accent hanya untuk aksi utama, posisi aktif, dan pilihan aktif. Hijau hanya untu
 - Tanpa label kecil huruf besar di atas judul dan tanpa nomor seksi hiasan.
 
 ## Tata letak
-- **Sidebar 264px:** logo, tombol Tugas baru, pencarian, riwayat naskah per waktu seperti sesi chat, lalu tombol tema di bawah. Bisa ditutup. Di jendela 1100px ke bawah sidebar tertutup dan menumpang di atas panel utama saat dibuka.
+- **Sidebar 264px:** logo, tombol Tugas baru, pintasan Beranda, Tuton, dan Ruang Baca Virtual yang selalu ada untuk semua jenis tugas, pencarian, riwayat naskah per waktu seperti sesi chat, lalu tombol tema di bawah. Bisa ditutup. Di jendela 1100px ke bawah sidebar tertutup dan menumpang di atas panel utama saat dibuka.
 - **Navbar 56px:** tombol sidebar, tahap Soal, Rujukan, Naskah, lalu status akun dan mesin tulis. Di Electron navbar sekaligus title bar, jadi tingginya harus sama dengan `TITLEBAR_HEIGHT` di `desktop/main.js`.
-- **Panel utama:** isi pekerjaan maksimal 56rem, dengan kartu setelan 312 sampai 372px di sisi kanan. Tombol aksi utama selalu menempel di bawah kartu.
+- **Panel utama:** isi pekerjaan maksimal 56rem, dengan kartu setelan 312 sampai 372px tepat di kanannya, dan keduanya dipusatkan di layar lebar. Tinggi kartu mengikuti isinya, tombol aksi utama selalu di bawah kartu.
+- **Setelan Tahap 1:** baris hasil baca soal di atas, lalu sumber jawaban dan gaya bahasa sebagai pilihan pendek dengan satu baris keterangan untuk pilihan aktif. Setelan lain dilipat. Deteksi soal tidak menimpa pilihan yang sudah diubah sendiri.
 - Kalau lebar panel utama di bawah 800px, kartu setelan turun ke bawah isi. Di Tahap 3 kartu aksi pindah ke atas naskah.
 
 ## Radius dan spasi

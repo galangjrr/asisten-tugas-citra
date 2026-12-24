@@ -701,17 +701,77 @@ def guess_answer_spec(questions: str, guidelines: str = "") -> Dict[str, Any]:
         [item_limit] if item_limit else None,
         count,
     )
+    word_min = extract_word_min(combined)
+    # Rentang yang diterima AnswerSpec. Angka di luar itu diabaikan supaya soal tetap terbaca.
+    def in_range(words: Optional[int]) -> Optional[int]:
+        return words if words and 50 <= words <= 10000 else None
+
     return {
         "question_count": count or None,
         "answer_type": answer_type,
         "needs_citations": needs_citations,
         "answer_language": language,
-        "word_limit": total,
+        "word_limit": in_range(total),
         "item_word_limits": items,
-        "word_min": extract_word_min(combined),
+        "word_min": in_range(word_min),
         "required_sections": extract_required_sections(combined),
         "is_mathematical": answer_type not in ("esai", "makalah", "terjemahan") and is_stem_question(questions),
     }
+
+
+# 'Jurnal umum' dan sejenisnya adalah istilah akuntansi, bukan permintaan rujukan
+JOURNAL_REQUEST = re.compile(
+    r'(?i)\bjurnal\s+(?:ilmiah|nasional|internasional|terakreditasi|bereputasi)\b|\bartikel\s+(?:ilmiah|jurnal)\b|'
+    r'\b(?:referensi|rujukan|sumber|sitasi|menurut|mengutip)\s+(?:\w+\s+){0,3}jurnal\b(?!\s+(?:umum|khusus|penyesuaian|penutup|pembalik|koreksi))|'
+    r'\b(?:journal\s+articles?|scholarly|peer[- ]reviewed)\b'
+)
+MATERIAL_REQUEST = re.compile(
+    r'(?i)\bmodul\b|\bBMP\b|\bbuku\s+(?:materi|ajar|teks|paket)\b|\bbahan\s+(?:ajar|bacaan)\b|\bmateri\s+(?:inisiasi|pokok)\b|'
+    r'\bcerpen\b|\bnovel\b|\bcerita\s+pendek\b|\btextbook\b|\bshort\s+story\b'
+)
+CALCULATION_VERB = re.compile(r'(?i)\b(?:hitung(?:lah)?|tentukan(?:lah)?|selesaikan(?:lah)?|carilah|calculate|compute|solve|find)\b')
+LETTER_REQUEST = re.compile(r'(?i)\b(?:tulis(?:lah|kan)?|buat(?:lah|kan)?|susun(?:lah)?)\s+(?:\w+\s+){0,2}surat\b(?!\s+kabar)|\bwrite\s+(?:a|an)\s+(?:\w+\s+){0,2}letter\b')
+STORY_REQUEST = re.compile(r'(?i)\bceritakan(?:lah)?\b|\bpengalaman\s+(?:pribadi|anda|kamu|saudara)\b|\bpersonal\s+(?:experience|narrative)\b')
+CRITICAL_REQUEST = re.compile(r'(?i)\bkritis\b|\bkritik(?:lah|i)?\b|\bbandingkan(?:lah)?\b|\bevaluasi(?:lah)?\b|\bcritical(?:ly)?\b|\bcompare\b|\bevaluate\b')
+OPINION_REQUEST = re.compile(r'(?i)\b(?:pendapat|tanggapan|opini|pandangan)\s*(?:pribadi|anda|kamu|saudara|mu)\b|\bmenurut\s+(?:anda|kamu|saudara)\b|\brefleksi(?:kan)?\b|\b(?:your|personal)\s+opinion\b|\bdo\s+you\s+(?:think|agree)\b')
+KIND_LABELS = {"terjemahan": "soal terjemahan", "jawaban_singkat": "soal jawaban singkat", "esai": "soal esai", "makalah": "tugas makalah"}
+
+
+def suggest_setup(questions: str, guidelines: str, spec: Dict[str, Any]) -> Dict[str, Optional[str]]:
+    """
+    Menyarankan sumber jawaban dan gaya bahasa dari isi soal. None berarti soal tidak memberi tanda, jadi ikut bawaan jenis tugas.
+    Mode 'rujukan' berarti dosen minta referensi tanpa menyebut asalnya.
+    """
+    combined = f"{questions}\n{guidelines}"
+    answer_type = spec.get("answer_type")
+    is_calculation = bool(spec.get("is_mathematical") and (STEM_SYMBOLS.search(questions) or CALCULATION_VERB.search(questions)))
+    is_direct = is_calculation or answer_type in ("terjemahan", "jawaban_singkat")
+    needs_citations = spec.get("needs_citations")
+
+    if is_direct and not needs_citations:
+        mode = "forum"
+    elif JOURNAL_REQUEST.search(combined):
+        mode = "jurnal"
+    elif MATERIAL_REQUEST.search(combined):
+        mode = "bahan"
+    elif needs_citations:
+        mode = "rujukan"
+    else:
+        mode = "forum" if needs_citations is False else None
+
+    if LETTER_REQUEST.search(questions):
+        return {"mode": mode, "tone": "surat personal", "kind": "tugas surat"}
+    if is_direct:
+        return {"mode": mode, "tone": "akademis formal", "kind": "soal hitungan" if is_calculation else KIND_LABELS[answer_type]}
+
+    kind = KIND_LABELS.get(answer_type)
+    if STORY_REQUEST.search(questions):
+        return {"mode": mode, "tone": "eksploratif", "kind": kind or "soal cerita pengalaman"}
+    if CRITICAL_REQUEST.search(questions):
+        return {"mode": mode, "tone": "analisis kritis", "kind": kind or "soal analisis"}
+    if OPINION_REQUEST.search(questions):
+        return {"mode": mode, "tone": "opini reflektif", "kind": kind or "soal pendapat"}
+    return {"mode": mode, "tone": None, "kind": kind or "soal uraian"}
 
 
 def normalize_answer_spec(raw: Any, questions: str, guidelines: str = "") -> Dict[str, Any]:

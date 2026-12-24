@@ -30,24 +30,24 @@ const TASK_TYPES = {
 };
 
 const MODES = {
-  forum: {
-    action: "Tulis Jawaban Diskusi Sekarang",
-    hint: "Langsung ke Tahap 3 tanpa pencarian jurnal. Jawaban siap ditempel ke forum e-learning."
-  },
-  bahan: {
-    action: "Lanjut: Masukkan Bahan Bacaan",
-    hint: "Berikutnya Tahap 2. Unggah cerpen, bab buku, atau modul dari dosen untuk dibedah."
-  },
-  jurnal: {
-    action: "Lanjut: Cari Jurnal Ilmiah",
-    hint: "Berikutnya Tahap 2. Artikel terbuka dicari di OpenAlex memakai kata kunci dari soal."
-  }
+  forum: { action: "Tulis jawaban", hint: "Langsung ditulis, tanpa daftar pustaka." },
+  bahan: { action: "Lanjut isi bacaan", hint: "Kamu masukkan bacaannya di langkah berikut." },
+  jurnal: { action: "Lanjut cari jurnal", hint: "Jurnalnya dicarikan di langkah berikut." }
+};
+
+const TONE_HINTS = {
+  "akademis formal": "Bahasa baku, pas untuk kebanyakan tugas.",
+  "opini reflektif": "Pendapat pribadi yang hangat, pas untuk forum.",
+  "analisis kritis": "Membandingkan beberapa pandangan, lalu ambil sikap.",
+  eksploratif: "Esai bertutur, pelan-pelan menjawab soal.",
+  "surat personal": "Ada salam pembuka dan penutup."
 };
 
 const DIRECT_ANSWER_TYPES = ["terjemahan", "jawaban_singkat"];
-// Jenis jawaban ini sudah menentukan susunan naskah, jadi pilihan format disembunyikan
-const FORMAT_DECIDED_TYPES = ["esai", "makalah", "terjemahan", "jawaban_singkat", "jawaban_bernomor"];
 const LENGTH_WORDS = { ringkas: 400, sedang: 950, panjang: 1800 };
+
+// Panjang sekaligus menentukan kedalaman paragraf, jadi tidak perlu dua setelan
+const LENGTH_DEPTH = { ringkas: "ringkas", panjang: "elaboratif" };
 
 const State = {
   step: 0,
@@ -61,6 +61,10 @@ const State = {
   detectedItemLimits: null,
   // Format bagian wajib dari dosen tidak punya kolom sendiri, jadi dibawa apa adanya ke permintaan generate
   detectedSections: null,
+  // Jenis soal hasil deteksi, misal "soal hitungan"
+  detectedKind: "",
+  // Setelan yang sudah diubah sendiri oleh pengguna tidak ditimpa deteksi soal
+  manual: { mode: false, tone: false, spec: false },
   specSource: null,
   papers: [],
   selectedPaperIds: new Set(),
@@ -137,6 +141,7 @@ const Api = {
   checkClaudeUsage: () => Api.postJson("/api/claude-usage", {}),
   listTasks: () => Api.request("/api/tasks"),
   openTask: (id) => Api.request(`/api/tasks/${id}`),
+  detectQuestion: (text, guidelines) => Api.postJson("/api/detect-question", { text, guidelines }),
   uploadQuestion: (file) => Api.upload("/api/upload-question-file", file),
   parseQuestionWeb: (payload) => Api.postJson("/api/parse-question-web", payload),
   parseReadingDoc: (file) => Api.upload("/api/parse-reading-doc", file),
@@ -220,12 +225,10 @@ const dom = {
   specWordScope: $("spec-word-scope"),
   specWordKind: $("spec-word-kind"),
   specWordSummary: $("spec-word-summary"),
-  formatWrapper: $("format-wrapper"),
   lengthWrapper: $("length-target-wrapper"),
   selectLength: $("select-length"),
   customWordsWrapper: $("custom-words-wrapper"),
   customWords: $("input-custom-words"),
-  selectDepth: $("select-depth"),
   citation: $("select-citation"),
   instructions: $("input-instructions"),
   identitySummary: $("identity-summary"),
@@ -233,7 +236,6 @@ const dom = {
   studentId: $("input-student-id"),
   courseName: $("input-course-name"),
   primaryLabel: $("primary-action-label"),
-  primaryHint: $("primary-action-hint"),
   step2Title: $("step-2-title"),
   step2Lede: $("step-2-lede"),
   panelBahan: $("panel-bahan"),
@@ -522,8 +524,8 @@ const UI = {
       if (active) btn.setAttribute("aria-current", "step");
       btn.innerHTML = done ? ICON.check : item.icon;
       btn.append(el("span", "", item.short));
-      btn.title = skipped ? "Dilewati untuk jalur forum" : item.label;
-      btn.setAttribute("aria-label", `${item.short}: ${item.label}${done ? ", selesai" : ""}${skipped ? ", dilewati untuk jalur forum" : ""}`);
+      btn.title = skipped ? "Dilewati karena tanpa sumber" : item.label;
+      btn.setAttribute("aria-label", `${item.short}: ${item.label}${done ? ", selesai" : ""}${skipped ? ", dilewati karena tanpa sumber" : ""}`);
       if (open) btn.addEventListener("click", () => goStep(n));
       li.append(btn);
       return li;
@@ -706,8 +708,8 @@ const UI = {
   renderModeAction() {
     const mode = MODES[State.mode];
     dom.primaryLabel.textContent = mode.action;
-    dom.primaryHint.textContent = mode.hint;
-    $("citation-forum-note").classList.toggle("hidden", State.mode !== "forum");
+    $("mode-hint").textContent = mode.hint;
+    $("citation-wrapper").classList.toggle("hidden", State.mode === "forum");
   },
 
   // Mata kuliah di header. Kode tampil jika dikenali katalog, nama saja jika diketik manual.
@@ -721,6 +723,7 @@ const UI = {
 
   // Chip akun Tuton. Browser biasa tidak bisa membaca sesi Tuton, jadi memakai identitas yang diisi sendiri.
   renderAccount() {
+    $("side-tuton-status").textContent = !window.desktop ? "" : { in: "Terhubung", out: "Belum login" }[State.tuton.state] || "";
     const show = isUtTask();
     dom.accountMenu.classList.toggle("hidden", !show);
     if (!show) {
@@ -760,13 +763,12 @@ const UI = {
 
     const parts = [];
     const typeOption = dom.specAnswerType.selectedOptions[0];
-    parts.push(dom.specAnswerType.value ? typeOption.textContent : "Otomatis");
-    const count = readInt(dom.specQuestionCount);
-    if (count) parts.push(`${count} soal`);
+    parts.push(typeOption.textContent);
     const { total, items } = computeWordLimits();
     if (items && items.length) parts.push(`maks ${formatNumber(items[0])} kata per soal`);
     else if (total) parts.push(`maks ${formatNumber(total)} kata`);
     dom.specSummary.textContent = parts.join(" · ");
+    $("tone-hint").textContent = TONE_HINTS[radioValue("tone")] || "";
 
     const name = dom.studentName.value.trim();
     const nim = dom.studentId.value.trim();
@@ -809,9 +811,6 @@ const UI = {
     const type = dom.specAnswerType.value;
     const isDirect = DIRECT_ANSWER_TYPES.includes(type);
     const { total } = UI.renderWordSummary();
-    const hideFormat = FORMAT_DECIDED_TYPES.includes(type);
-    dom.formatWrapper.classList.toggle("hidden", hideFormat);
-    if (hideFormat) setRadio("format", "otomatis");
     dom.detailsTone.classList.toggle("hidden", isDirect);
     // Target panjang tetap bisa dipilih selama batas total dosen belum pasti
     const hideTarget = isDirect || Boolean(total);
@@ -821,16 +820,18 @@ const UI = {
   },
 
   renderSpecNote() {
+    const read = Boolean(State.specSource && State.specSource !== "riwayat");
+    dom.specNote.classList.toggle("note-ok", read);
     if (!State.specSource) {
-      dom.specNote.textContent = "Terisi otomatis saat lembar soal diunggah. Koreksi di sini jika ada yang keliru.";
+      dom.specNote.textContent = "Masukkan soal dulu, setelan di bawah menyesuaikan sendiri.";
       return;
     }
-    dom.specNote.textContent = (State.specSource === "riwayat"
-      ? "Diambil dari tugas yang dibuka lewat riwayat."
-      : State.specSource === "ai"
-      ? "Dideteksi AI dari lembar soal. Cek sekali lagi sebelum lanjut."
-      : "AI sedang tidak tersedia, jadi ini tebakan dari pola teks soal. Mohon dicek ulang.")
-      + (State.detectedSections ? ` Format wajib: ${State.detectedSections.join(", ")}.` : "");
+    const count = readInt(dom.specQuestionCount);
+    dom.specNote.textContent = (read
+      ? `Terbaca ${count ? `${count} ` : ""}${State.detectedKind || "soal"}. Setelan sudah disesuaikan.`
+      : "Setelan diambil dari tugas yang dibuka.")
+      + (State.specSource === "pola" ? " Dibaca tanpa AI, cek sekali lagi." : "")
+      + (State.detectedSections ? ` Bagian wajib: ${State.detectedSections.join(", ")}.` : "");
   },
 
   // ---------- Tahap 2 ----------
@@ -1572,7 +1573,7 @@ function readAnswerSpec() {
   const { total, items } = computeWordLimits();
   return {
     question_count: count >= 1 && count <= 50 ? count : null,
-    answer_type: dom.specAnswerType.value || null,
+    answer_type: dom.specAnswerType.value === "mengalir" ? "uraian" : dom.specAnswerType.value || null,
     needs_citations: State.mode !== "forum",
     answer_language: dom.specLanguage.value || null,
     // Batas paling sedikit dikirim sebagai word_min, supaya server tidak membacanya sebagai batas atas
@@ -1601,15 +1602,15 @@ function writerChoice() {
 }
 
 function buildGeneratePayload(paperIds) {
-  let format = radioValue("format") || "otomatis";
-  // Jalur forum menulis jawaban mengalir tanpa bab kecuali mahasiswa memilih format lain
-  if (State.mode === "forum" && format === "otomatis" && !dom.specAnswerType.value) format = "esai";
+  // Jenis jawaban lain sudah menentukan susunannya di server. Tanpa sumber dan tanpa jenis berarti jawaban mengalir tanpa bab.
+  const type = dom.specAnswerType.value;
+  const format = type === "mengalir" ? "mengalir" : State.mode === "forum" && !type ? "esai" : "otomatis";
   return {
     topic: dom.topic.value.trim(),
     format_type: format,
     target_length: dom.selectLength.value,
     target_words: targetWords(),
-    paragraph_depth: dom.selectDepth.value,
+    paragraph_depth: (!dom.lengthWrapper.classList.contains("hidden") && LENGTH_DEPTH[dom.selectLength.value]) || "standar",
     tone: radioValue("tone") || "akademis formal",
     paper_ids: paperIds,
     custom_instructions: dom.instructions.value.trim(),
@@ -1707,12 +1708,15 @@ function selectTaskType(type) {
     setMode(cfg.mode);
     setRadio("tone", cfg.tone);
     storage.set(STORAGE.tone, cfg.tone);
+    State.manual.mode = State.manual.tone = false;
     UI.renderSummaries();
   }
+  const changed = type !== State.taskType;
   State.taskType = type;
   storage.set(STORAGE.taskType, type);
   UI.renderTaskType();
   goStep(1);
+  if (changed) detectTypedQuestion();
   // Fokus pindah ke kotak soal supaya ketikan berikutnya tidak menekan tombol lain. Halaman sudah digulir ke atas oleh goStep.
   if (!dom.panelType.classList.contains("hidden")) dom.topic.focus({ preventScroll: true });
 }
@@ -1803,7 +1807,9 @@ function saveDraft() {
     storage.set(STORAGE.draftSetup, JSON.stringify({
       instructions: dom.instructions.value,
       spec: readAnswerSpec(),
-      source: State.specSource
+      source: State.specSource,
+      kind: State.detectedKind,
+      manual: State.manual
     }));
   }, 400);
 }
@@ -1812,6 +1818,50 @@ function setQuestionText(text) {
   dom.topic.value = text;
   UI.renderTopicMeta();
   saveDraft();
+}
+
+// Jalur dan gaya mengikuti isi soal, kecuali yang sudah dipilih sendiri
+function applySuggestion(suggestion) {
+  if (!suggestion) return;
+  State.detectedKind = suggestion.kind;
+  const cfg = TASK_TYPES[State.taskType] || TASK_TYPES["ut-tugas"];
+  // Dosen minta rujukan tanpa menyebut asalnya: tugas UT memakai modul, kampus lain mencari jurnal
+  const mode = suggestion.mode === "rujukan" ? (cfg.isUt ? "bahan" : "jurnal") : suggestion.mode || cfg.mode;
+  if (!State.manual.mode) setMode(mode);
+  if (!State.manual.tone) {
+    setRadio("tone", suggestion.tone || cfg.tone);
+    storage.set(STORAGE.tone, suggestion.tone || cfg.tone);
+  }
+  UI.renderSpecNote();
+  UI.renderSummaries();
+}
+
+function resetDetection() {
+  State.manual = { mode: false, tone: false, spec: false };
+  resetAnswerSpec();
+}
+
+// Soal yang diketik atau ditempel dibaca pola teks di server lokal, tanpa memakai kuota AI.
+// Hasil baca AI dari berkas dan setelan dari riwayat lebih bisa dipercaya, jadi tidak ditimpa.
+let detectTimer = null;
+function scheduleDetect() {
+  clearTimeout(detectTimer);
+  detectTimer = setTimeout(detectTypedQuestion, 500);
+}
+
+async function detectTypedQuestion() {
+  const text = dom.topic.value.trim();
+  const isStale = () => dom.topic.value.trim() !== text || State.step > 1 || ["ai", "pola", "riwayat"].includes(State.specSource);
+  if (text.length < 10 || isStale()) return;
+  try {
+    const data = await Api.detectQuestion(text, dom.instructions.value.trim());
+    if (isStale()) return;
+    if (!State.manual.spec) applyAnswerSpec(data.answer_spec, "ketik");
+    applySuggestion(data.suggestion);
+    saveDraft();
+  } catch (err) {
+    /* deteksi hanya pembantu, setelan tetap bisa dipilih sendiri */
+  }
 }
 
 function applyAnswerSpec(spec, source) {
@@ -1845,8 +1895,6 @@ function applyAnswerSpec(spec, source) {
 
   State.detectedSections = Array.isArray(spec.required_sections) && spec.required_sections.length ? spec.required_sections : null;
   State.specSource = source;
-  // Dosen jelas tidak butuh sitasi, jadi pencarian jurnal tidak perlu
-  if (spec.needs_citations === false && State.mode === "jurnal") setMode("forum");
   UI.renderSpecNote();
   UI.renderSpecVisibility();
 }
@@ -1862,6 +1910,7 @@ function resetAnswerSpec() {
   State.detectedItemLimits = null;
   State.detectedSections = null;
   State.specSource = null;
+  State.detectedKind = "";
   UI.renderSpecNote();
   UI.renderSpecVisibility();
 }
@@ -1951,6 +2000,7 @@ async function readQuestion(label, loadingMessage, request, retry) {
     setQuestionText(formatQuestionText(data.questions || data.text));
     if (data.detected_guidelines) dom.instructions.value = data.detected_guidelines;
     applyAnswerSpec(data.answer_spec, data.answer_spec_source);
+    applySuggestion(data.suggestion);
     if (data.detected_course_code) applyDetectedCourse(data.detected_course_code);
     UI.renderUploadPanel();
     UI.toast(data.detected_guidelines ? "Soal terbaca, rubrik dosen dipisahkan" : "Soal berhasil dibaca");
@@ -1991,7 +2041,8 @@ function fillIdentityIfEmpty(input, key, value) {
 // Kiriman dari tombol Pakai soal ini di jendela Tuton
 async function handleTutonCapture(capture) {
   if (!capture) return;
-  if (State.step === 0) selectTaskType(/\/mod\/forum\//.test(capture.url || "") ? "ut-diskusi" : "ut-tugas");
+  // Soal dari Tuton selalu tugas UT, jadi pindah ke Tahap Soal walau sedang membuka tugas kampus lain atau naskah lama
+  if (State.step !== 1 || !isUtTask()) selectTaskType(/\/mod\/forum\//.test(capture.url || "") ? "ut-diskusi" : "ut-tugas");
   fillIdentityIfEmpty(dom.studentName, STORAGE.name, capture.studentName);
   fillIdentityIfEmpty(dom.studentId, STORAGE.nim, capture.studentId);
   const code = (capture.courseLabel || "").match(/\b([A-Za-z]{4})\s*(\d{4})\b/);
@@ -2669,10 +2720,12 @@ function restoreTaskSetup(data) {
   State.courseCode = "";
   resetAnswerSpec();
   if (Object.keys(data.answer_spec).length) applyAnswerSpec(data.answer_spec, "riwayat");
+  State.manual = { mode: true, tone: true, spec: true };
   setRadio("tone", data.tone);
   dom.citation.value = data.citation_style === "list_only" ? "daftar" : (data.quote_citations ? "kutipan" : "teks");
-  if (data.format_type) setRadio("format", data.format_type);
-  if (data.paragraph_depth) dom.selectDepth.value = data.paragraph_depth;
+  // Tugas lama menyimpan susunan naskah terpisah dari jenis jawaban
+  const formatType = { makalah: "makalah", bernomor: "jawaban_bernomor", mengalir: "mengalir", esai: data.answer_spec.needs_citations ? "esai" : "" }[data.format_type];
+  if (formatType && (!dom.specAnswerType.value || formatType === "mengalir")) dom.specAnswerType.value = formatType;
   if (data.target_length) dom.selectLength.value = data.target_length;
   if (data.target_length === "kustom" && data.target_words) dom.customWords.value = data.target_words;
 
@@ -2892,6 +2945,14 @@ async function startNewTask() {
   resetTask();
 }
 
+// Naskah yang dibuka sudah tersimpan di riwayat, jadi Beranda mulai bersih. Pekerjaan yang belum tersimpan tetap ada.
+function goHome() {
+  if (isNarrow()) setSidebar(false);
+  const editing = document.querySelector("textarea.doc-field");
+  if (State.doc && !State.generating && !State.docBusy && !editing && !hasUnsavedInput()) resetTask();
+  else goStep(0);
+}
+
 // Membersihkan layar dan kembali ke pilihan jenis tugas
 function resetTask() {
   State.questionFileName = "";
@@ -2902,7 +2963,7 @@ function resetTask() {
   dom.instructions.value = "";
   dom.courseName.value = "";
   State.courseCode = "";
-  resetAnswerSpec();
+  resetDetection();
   State.papers = [];
   State.selectedPaperIds.clear();
   State.lastQuery = "";
@@ -3018,18 +3079,20 @@ function init() {
   dom.citation.value = storage.get(STORAGE.citation) || (storage.get(STORAGE.quoteCitations) === "1" ? "kutipan" : "teks");
   if (!dom.citation.value) dom.citation.value = "teks";
   dom.citation.addEventListener("change", () => storage.set(STORAGE.citation, dom.citation.value));
-  $("btn-switch-bahan").addEventListener("click", () => {
-    setMode("bahan");
-    UI.toast("Jalur Bahan dipilih. Masukkan modul BMP di Tahap 2.");
-  });
   document.querySelectorAll('input[name="tone"]').forEach((input) => input.addEventListener("change", () => {
     storage.set(STORAGE.tone, input.value);
+    State.manual.tone = true;
+    saveDraft();
     UI.renderSummaries();
   }));
 
   // Jalur
   setMode(storage.get(STORAGE.mode) || "jurnal");
-  document.querySelectorAll('input[name="mode"]').forEach((input) => input.addEventListener("change", () => setMode(input.value)));
+  document.querySelectorAll('input[name="mode"]').forEach((input) => input.addEventListener("change", () => {
+    State.manual.mode = true;
+    setMode(input.value);
+    saveDraft();
+  }));
 
   // Soal: draf dipulihkan dari sesi sebelumnya
   const draft = storage.get(STORAGE.draft);
@@ -3041,17 +3104,32 @@ function init() {
     const setup = JSON.parse(storage.get(STORAGE.draftSetup) || "null");
     if (setup) {
       dom.instructions.value = setup.instructions || "";
-      if (setup.source) applyAnswerSpec(setup.spec, setup.source);
+      State.detectedKind = setup.kind || "";
+      if (setup.manual) State.manual = setup.manual;
+      if (setup.source || State.manual.spec) applyAnswerSpec(setup.spec, setup.source);
     }
   } catch (err) { /* draf rusak diabaikan, pengguna tinggal isi ulang */ }
   UI.renderTopicMeta();
   dom.topic.addEventListener("input", () => {
+    if (!dom.topic.value.trim() && State.specSource) resetDetection();
     UI.renderTopicMeta();
     saveDraft();
+    scheduleDetect();
+  });
+  // Menempel di atas seluruh teks berarti soal baru, jadi hasil baca soal lama tidak berlaku
+  dom.topic.addEventListener("paste", () => {
+    const { selectionStart, selectionEnd, value } = dom.topic;
+    if (State.specSource && value && selectionStart === 0 && selectionEnd === value.length) resetDetection();
   });
   [dom.instructions, dom.specQuestionCount, dom.specAnswerType, dom.specLanguage, dom.specWordLimit, dom.specWordScope, dom.specWordKind]
-    .forEach((input) => input.addEventListener("input", saveDraft));
-  dom.instructions.addEventListener("input", UI.renderSummaries);
+    .forEach((input) => input.addEventListener("input", () => {
+      if (input !== dom.instructions) State.manual.spec = true;
+      saveDraft();
+    }));
+  dom.instructions.addEventListener("input", () => {
+    UI.renderSummaries();
+    scheduleDetect();
+  });
 
   // Tab soal dengan navigasi panah kiri kanan
   dom.tabType.addEventListener("click", () => {
@@ -3167,6 +3245,7 @@ function init() {
   $("btn-copy-text").addEventListener("click", copyDocument);
   dom.btnRegenerate.addEventListener("click", regenerateAll);
   $("btn-new-task").addEventListener("click", startNewTask);
+  $("btn-home").addEventListener("click", goHome);
 
   // Sidebar riwayat
   dom.historySearch.addEventListener("input", UI.renderHistory);

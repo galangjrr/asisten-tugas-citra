@@ -244,6 +244,23 @@ class ParseQuestionWebRequest(BaseModel):
     images: List[WebQuestionImage] = Field(default_factory=list, max_length=12)
 
 
+class SetupSuggestion(BaseModel):
+    """Saran sumber jawaban dan gaya bahasa dari isi soal. None berarti ikut bawaan jenis tugas."""
+    mode: Optional[Literal["forum", "bahan", "jurnal", "rujukan"]] = None
+    tone: Optional[str] = None
+    kind: str = ""
+
+
+class DetectQuestionRequest(BaseModel):
+    text: str = Field(..., min_length=3, max_length=60000)
+    guidelines: str = Field("", max_length=60000)
+
+
+class DetectQuestionResponse(BaseModel):
+    answer_spec: AnswerSpec
+    suggestion: SetupSuggestion
+
+
 class ParseQuestionDocResponse(BaseModel):
     success: bool
     filename: str = ""
@@ -256,6 +273,7 @@ class ParseQuestionDocResponse(BaseModel):
     word_count_hint: Optional[int] = None
     answer_spec: Optional[AnswerSpec] = None
     answer_spec_source: Optional[str] = None
+    suggestion: Optional[SetupSuggestion] = None
     message: str = ""
 
 

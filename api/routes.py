@@ -10,7 +10,7 @@ from api.schemas import (
     ClaudeUsage, HealthResponse, SearchRequest, SearchResponse, GenerateRequest, GenerateResponse,
     PaperItem, ManualModuleRequest, UTCourseLookupResponse,
     ExtractScreenshotRequest, ExtractScreenshotResponse,
-    ParseQuestionWebRequest, ParseQuestionDocResponse,
+    ParseQuestionWebRequest, ParseQuestionDocResponse, DetectQuestionRequest, DetectQuestionResponse,
     TaskEditRequest, SectionRewriteRequest, TaskUpdateResponse,
     ParseReadingDocResponse, PublicationLookupRequest, PublicationLookupResponse,
     SavedModuleItem, SavedModuleListResponse, LoadSavedModuleRequest,
@@ -21,7 +21,7 @@ from tools.pdf_downloader import download_paper_pdf
 from tools.pdf_parser import extract_text_with_pages
 from tools.ut_catalog import lookup_ut_course
 from tools.ocr_vision import extract_text_from_image
-from tools.question_reader import parse_question_document, structure_question_text
+from tools.question_reader import guess_answer_spec, parse_question_document, structure_question_text, suggest_setup
 from tools.reading_doc_reader import read_reading_doc, split_marked_pages, MAX_READING_DOC_BYTES
 from tools.content_chunker import chunk_paragraphs
 from tools.publication_lookup import lookup_publication
@@ -576,8 +576,16 @@ def question_response(res: Dict[str, Any], filename: str, fail_message: str) -> 
         word_count_hint=res.get("word_count_hint"),
         answer_spec=res.get("answer_spec"),
         answer_spec_source=res.get("answer_spec_source"),
+        suggestion=suggest_setup(res.get("questions", ""), res.get("detected_guidelines", ""), res.get("answer_spec") or {}),
         message=f"Berhasil membaca {res.get('char_count', 0)} karakter dari {filename}."
     )
+
+
+@router.post("/detect-question", response_model=DetectQuestionResponse)
+def detect_question(payload: DetectQuestionRequest):
+    """Membaca bentuk soal yang diketik dengan pola teks, tanpa memakai kuota AI."""
+    spec = guess_answer_spec(payload.text, payload.guidelines)
+    return DetectQuestionResponse(answer_spec=spec, suggestion=suggest_setup(payload.text, payload.guidelines, spec))
 
 
 @router.post("/upload-question-file", response_model=ParseQuestionDocResponse)

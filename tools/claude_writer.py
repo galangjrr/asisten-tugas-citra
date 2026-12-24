@@ -76,8 +76,7 @@ async def _ask(prompt: str, system: str, effort: str) -> str:
 
 async def write_with_claude(prompt: str, config: Any) -> SimpleNamespace:
     """Bentuk balasannya mengikuti respons Gemini, pemanggil cukup membaca .text."""
-    effort = "high" if config.thinking_config else "medium"
-    return SimpleNamespace(text=await asyncio.wait_for(_ask(prompt, config.system_instruction, effort), CLAUDE_TIMEOUT_SECONDS))
+    return SimpleNamespace(text=await asyncio.wait_for(_ask(prompt, config.system_instruction, "medium"), CLAUDE_TIMEOUT_SECONDS))
 
 
 async def refresh_usage() -> Dict[str, Any]:

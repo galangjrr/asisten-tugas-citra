@@ -16,6 +16,8 @@ const STORAGE = {
   draftSetup: "atc-question-setup",
   mode: "atc-mode",
   engine: "atc-writing-engine",
+  claudeModel: "atc-claude-model",
+  claudeEffort: "atc-claude-effort",
   taskType: "atc-task-type"
 };
 
@@ -145,7 +147,7 @@ const Api = {
   extractScreenshot: (dataUrl) => Api.postJson("/api/extract-screenshot", { image_data: dataUrl }),
   updateTask: (id, doc) => Api.request(`/api/tasks/${id}`, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(doc) }),
   // options: instruction, paragraph (nomor paragraf atau null), presets, length
-  rewriteSection: (id, index, options) => Api.postJson(`/api/tasks/${id}/sections/${index}/rewrite`, { ...options, engine: State.engine }),
+  rewriteSection: (id, index, options) => Api.postJson(`/api/tasks/${id}/sections/${index}/rewrite`, { ...options, ...writerChoice() }),
   getSavedModules: () => Api.request("/api/saved-modules"),
   loadSavedModule: (moduleId) => Api.postJson("/api/saved-modules/load", { module_id: moduleId }),
   saveSavedModule: (payload) => Api.postJson("/api/saved-modules/save", payload)
@@ -159,6 +161,8 @@ const $ = (id) => document.getElementById(id);
 const dom = {
   statusBadge: $("api-status-badge"),
   selectEngine: $("select-engine"),
+  claudeModel: $("select-claude-model"),
+  claudeEffort: $("select-claude-effort"),
   claudeUsage: $("claude-usage"),
   claudeUsageLabel: $("claude-usage-label"),
   claudeUsageBody: $("claude-usage-body"),
@@ -1528,6 +1532,10 @@ function targetWords() {
   return Math.min(5000, Math.max(200, words));
 }
 
+function writerChoice() {
+  return { engine: State.engine, claude_model: dom.claudeModel.value, claude_effort: dom.claudeEffort.value };
+}
+
 function buildGeneratePayload(paperIds) {
   let format = radioValue("format") || "otomatis";
   // Jalur forum menulis jawaban mengalir tanpa bab kecuali mahasiswa memilih format lain
@@ -1547,7 +1555,7 @@ function buildGeneratePayload(paperIds) {
     student_id: dom.studentId.value.trim(),
     course_name: dom.courseName.value.trim(),
     task_type: State.taskType,
-    engine: State.engine
+    ...writerChoice()
   };
 }
 
@@ -1680,14 +1688,14 @@ async function checkSystemHealth() {
   clearTimeout(healthTimer);
   try {
     const data = await Api.health();
-    dom.selectEngine.classList.toggle("hidden", !data.claude_model);
-    State.engine = data.claude_model && storage.get(STORAGE.engine) === "claude" ? "claude" : "gemini";
+    dom.selectEngine.classList.toggle("hidden", !data.claude_available);
+    State.engine = data.claude_available && storage.get(STORAGE.engine) === "claude" ? "claude" : "gemini";
     dom.selectEngine.value = State.engine;
     dom.claudeUsage.classList.toggle("hidden", State.engine !== "claude");
     if (data.claude_usage) UI.renderClaudeUsage(data.claude_usage);
     if (State.engine === "claude") {
       const hint = data.ai_state === "no_key" ? "GEMINI_API_KEY belum diisi, jadi OCR dan baca soal belum jalan." : "OCR, baca soal, dan pencarian tetap lewat Gemini.";
-      UI.renderStatus("is-ready is-breathing", "Claude siap", data.claude_model, `Naskah ditulis langganan Claude kamu. ${hint}`);
+      UI.renderStatus("is-ready is-breathing", "Claude siap", `${dom.claudeModel.value} ${dom.claudeEffort.value}`, `Naskah ditulis langganan Claude kamu. ${hint}`);
       healthTimer = setTimeout(checkSystemHealth, HEALTH_POLL_MS);
       return;
     }
@@ -2829,6 +2837,14 @@ function init() {
     State.engine = dom.selectEngine.value;
     storage.set(STORAGE.engine, State.engine);
     checkSystemHealth();
+  });
+  [[dom.claudeModel, STORAGE.claudeModel], [dom.claudeEffort, STORAGE.claudeEffort]].forEach(([select, key]) => {
+    const saved = storage.get(key);
+    if (Array.from(select.options).some((o) => o.value === saved)) select.value = saved;
+    select.addEventListener("change", () => {
+      storage.set(key, select.value);
+      checkSystemHealth();
+    });
   });
   dom.btnClaudeUsage.addEventListener("click", refreshClaudeUsage);
   dom.claudeUsage.addEventListener("keydown", (e) => {

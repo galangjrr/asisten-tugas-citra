@@ -14,7 +14,7 @@ from api.schemas import (
     TaskEditRequest, SectionRewriteRequest, TaskUpdateResponse,
     ParseReadingDocResponse, PublicationLookupRequest, PublicationLookupResponse,
     SavedModuleItem, SavedModuleListResponse, LoadSavedModuleRequest,
-    TaskDetailResponse, TaskListResponse, TaskSummary
+    TaskDetailResponse, TaskListResponse, TaskSummary, WriterChoice
 )
 from tools.academic_search import search_openalex_papers
 from tools.pdf_downloader import download_paper_pdf
@@ -25,7 +25,7 @@ from tools.question_reader import parse_question_document, structure_question_te
 from tools.reading_doc_reader import read_reading_doc, split_marked_pages, MAX_READING_DOC_BYTES
 from tools.content_chunker import chunk_paragraphs
 from tools.publication_lookup import lookup_publication
-from tools.claude_writer import claude_model, refresh_usage, usage as claude_usage, writing_engine
+from tools.claude_writer import claude_available, claude_choice, refresh_usage, usage as claude_usage, writing_engine
 from tools.gemini_client import get_ai_status
 from tools.module_library import list_saved_modules, load_saved_module, save_module_to_library
 from agents.generator import generate_academic_draft, rewrite_section
@@ -57,15 +57,15 @@ async def check_health():
         active_model=ai["model"],
         retry_in=ai["retry_in"],
         env_file=os.path.abspath(".env"),
-        claude_model=claude_model() or None,
-        claude_usage=claude_usage if claude_model() else None,
+        claude_available=claude_available(),
+        claude_usage=claude_usage if claude_available() else None,
     )
 
 
 @router.post("/claude-usage", response_model=ClaudeUsage)
 async def check_claude_usage():
     """Mengambil jatah langganan Claude terbaru. Memakai sedikit token, jadi hanya jalan saat tombol diklik."""
-    select_engine("claude")
+    select_engine(WriterChoice(engine="claude"))
     try:
         return await refresh_usage()
     except Exception as e:
@@ -73,11 +73,12 @@ async def check_claude_usage():
         raise HTTPException(status_code=502, detail="Jatah Claude gagal dicek. Pastikan Claude Code di laptop ini sudah login.")
 
 
-def select_engine(engine: str) -> None:
+def select_engine(choice: WriterChoice) -> None:
     """Memasang mesin tulis untuk permintaan ini saja."""
-    if engine == "claude" and not claude_model():
+    if choice.engine == "claude" and not claude_available():
         raise HTTPException(status_code=400, detail="Claude tidak tersedia di aplikasi ini. Ganti mesin tulis ke Gemini.")
-    writing_engine.set(engine)
+    writing_engine.set(choice.engine)
+    claude_choice.set((choice.claude_model, choice.claude_effort))
 
 
 def writer_error(engine: str) -> HTTPException:
@@ -253,7 +254,7 @@ async def update_task(task_id: str, payload: TaskEditRequest):
 @router.post("/tasks/{task_id}/sections/{index}/rewrite", response_model=TaskUpdateResponse)
 async def rewrite_task_section(task_id: str, index: int, payload: SectionRewriteRequest):
     """Menulis ulang satu bagian naskah tanpa mengubah bagian lain."""
-    select_engine(payload.engine)
+    select_engine(payload)
     task = get_task_or_404(task_id)
     if not 0 <= index < len(task["sections"]):
         raise HTTPException(status_code=400, detail="Nomor bagian tidak valid.")
@@ -634,7 +635,7 @@ async def search_papers(payload: SearchRequest):
 @router.post("/generate", response_model=GenerateResponse)
 async def generate_task(payload: GenerateRequest):
     """Mengunduh berkas naskah terpilih, mengekstrak isi teks, dan merangkai draf tugas."""
-    select_engine(payload.engine)
+    select_engine(payload)
     missing = sum(pid not in CACHED_PAPERS for pid in payload.paper_ids)
     if missing:
         raise HTTPException(

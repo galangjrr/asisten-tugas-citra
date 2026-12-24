@@ -7,6 +7,7 @@ import pytest
 from fastapi import HTTPException
 
 from api import routes
+from api.schemas import WriterChoice
 from tools import claude_writer, gemini_client as gc
 
 
@@ -61,9 +62,9 @@ def test_claude_failure_is_not_silently_replaced(writer, monkeypatch):
 
 def test_installed_app_rejects_claude(monkeypatch):
     monkeypatch.setattr(sys, "frozen", True, raising=False)
-    assert claude_writer.claude_model() == ""
+    assert not claude_writer.claude_available()
     with pytest.raises(HTTPException) as err:
-        routes.select_engine("claude")
+        routes.select_engine(WriterChoice(engine="claude"))
     assert err.value.status_code == 400
 
 
@@ -76,3 +77,22 @@ def test_usage_is_recorded_from_claude_replies(monkeypatch):
     # Balasan tanpa angka jatah tidak menghapus angka terakhir
     claude_writer.record_limits({"status": "allowed"})
     assert claude_writer.usage["windows"]
+
+
+def test_chosen_model_and_effort_reach_claude(monkeypatch):
+    seen = []
+
+    async def fake_ask(prompt, system, model, effort):
+        seen.append((model, effort))
+        return "ok"
+
+    monkeypatch.setattr(claude_writer, "_ask", fake_ask)
+    monkeypatch.setattr(routes, "claude_available", lambda: True)
+
+    async def request(**choice):
+        routes.select_engine(WriterChoice(engine="claude", **choice))
+        await gc.generate_with_fallback("generation", "halo", SimpleNamespace(system_instruction="s"))
+
+    asyncio.run(request())
+    asyncio.run(request(claude_model="opus", claude_effort="high"))
+    assert seen == [("sonnet", "medium"), ("opus", "high")]

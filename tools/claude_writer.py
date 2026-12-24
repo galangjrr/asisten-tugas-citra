@@ -5,19 +5,20 @@ untuk melayani orang lain, jadi versi terpasang tidak pernah memakainya dan SDK-
 """
 import asyncio
 import importlib.util
-import os
 import sys
 import tempfile
 import time
 from contextvars import ContextVar
 from types import SimpleNamespace
-from typing import Any, Dict
+from typing import Any, Dict, Tuple
 
 # Menulis naskah panjang butuh lebih lama daripada batas per model Gemini
 CLAUDE_TIMEOUT_SECONDS = 240.0
 
 # Mesin tulis pilihan pengguna untuk permintaan yang sedang berjalan, disetel di api/routes.py
 writing_engine: ContextVar[str] = ContextVar("writing_engine", default="gemini")
+# Model dan effort Claude untuk permintaan yang sama
+claude_choice: ContextVar[Tuple[str, str]] = ContextVar("claude_choice", default=("sonnet", "medium"))
 
 # Pemakaian sejak aplikasi dibuka. Jatah langganan ikut di setiap balasan Claude, tidak bisa ditanya tanpa mengirim pesan.
 usage: Dict[str, Any] = {"input_tokens": 0, "output_tokens": 0, "windows": {}, "checked_at": None}
@@ -38,18 +39,16 @@ def record_tokens(used: Dict[str, Any]) -> None:
     usage["output_tokens"] += used.get("output_tokens") or 0
 
 
-def claude_model() -> str:
-    """Model Claude yang dipakai. Kosong berarti Claude tidak tersedia: versi terpasang atau SDK belum dipasang."""
-    if getattr(sys, "frozen", False) or not importlib.util.find_spec("claude_agent_sdk"):
-        return ""
-    return os.getenv("ATC_CLAUDE_MODEL", "").strip() or "sonnet"
+def claude_available() -> bool:
+    """Claude tidak tersedia di versi terpasang atau jika SDK belum dipasang."""
+    return not getattr(sys, "frozen", False) and importlib.util.find_spec("claude_agent_sdk") is not None
 
 
-async def _ask(prompt: str, system: str, effort: str) -> str:
+async def _ask(prompt: str, system: str, model: str, effort: str) -> str:
     from claude_agent_sdk import ClaudeAgentOptions, RateLimitEvent, ResultMessage, query
 
     options = ClaudeAgentOptions(
-        model=claude_model(),
+        model=model,
         system_prompt=system,
         effort=effort,
         # Murni menulis teks: tanpa alat, tanpa MCP, tanpa CLAUDE.md, hook, atau setelan pribadi
@@ -76,14 +75,14 @@ async def _ask(prompt: str, system: str, effort: str) -> str:
 
 async def write_with_claude(prompt: str, config: Any) -> SimpleNamespace:
     """Bentuk balasannya mengikuti respons Gemini, pemanggil cukup membaca .text."""
-    return SimpleNamespace(text=await asyncio.wait_for(_ask(prompt, config.system_instruction, "medium"), CLAUDE_TIMEOUT_SECONDS))
+    return SimpleNamespace(text=await asyncio.wait_for(_ask(prompt, config.system_instruction, *claude_choice.get()), CLAUDE_TIMEOUT_SECONDS))
 
 
 async def refresh_usage() -> Dict[str, Any]:
     """Mengirim satu pesan sangat pendek supaya angka jatah langganan terbaru ikut di balasannya."""
     before = usage["checked_at"]
     try:
-        await asyncio.wait_for(_ask("Balas: ok", "Jawab satu kata.", "low"), 45.0)
+        await asyncio.wait_for(_ask("Balas: ok", "Jawab satu kata.", "haiku", "low"), 45.0)
     except Exception:
         # Saat jatah habis pesannya ditolak, tapi angka jatahnya tetap terkirim
         if usage["checked_at"] == before:

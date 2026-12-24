@@ -26,8 +26,8 @@ class HealthResponse(BaseModel):
     retry_in: Optional[int] = None
     # Lokasi .env yang dibaca backend, ditampilkan di UI saat API key belum disetel
     env_file: Optional[str] = None
-    # Terisi jika Claude bisa dipilih sebagai mesin tulis, hanya di mode dev
-    claude_model: Optional[str] = None
+    # Claude bisa dipilih sebagai mesin tulis, hanya di mode dev
+    claude_available: bool = False
     claude_usage: Optional[ClaudeUsage] = None
 
 
@@ -77,7 +77,14 @@ class AnswerSpec(BaseModel):
     required_sections: Optional[List[Annotated[str, Field(min_length=1, max_length=60)]]] = Field(None, max_length=12)
 
 
-class GenerateRequest(BaseModel):
+class WriterChoice(BaseModel):
+    """Mesin penulis naskah pilihan pengguna. Model dan effort hanya berlaku untuk Claude."""
+    engine: Literal["gemini", "claude"] = "gemini"
+    claude_model: Literal["haiku", "sonnet", "opus"] = "sonnet"
+    claude_effort: Literal["low", "medium", "high"] = "medium"
+
+
+class GenerateRequest(WriterChoice):
     topic: str = Field(..., min_length=3)
     format_type: str = Field(default="otomatis", description="otomatis, esai, makalah, mengalir, atau bernomor")
     target_length: str = Field(default="sedang", description="ringkas, sedang, panjang, atau kustom")
@@ -97,7 +104,6 @@ class GenerateRequest(BaseModel):
     # list_only: rujukan cukup di daftar pustaka, badan naskah tanpa sitasi seperti (Prakosa, 2022). Sering diminta di forum Tuton.
     citation_style: Literal["in_text", "list_only"] = "in_text"    # Jenis tugas dari layar sambutan. Kosong berarti klien lama, prompt tidak diberi konteks kampus.
     task_type: Optional[Literal["ut-diskusi", "ut-tugas", "umum"]] = None
-    engine: Literal["gemini", "claude"] = "gemini"
 
 
 class EvidenceItem(BaseModel):
@@ -268,7 +274,7 @@ class TaskEditRequest(BaseModel):
     sections: List[SectionEdit] = Field(..., min_length=1, max_length=60)
 
 
-class SectionRewriteRequest(BaseModel):
+class SectionRewriteRequest(WriterChoice):
     # Arahan opsional dari pengguna, misal "lebih santai" atau "persingkat"
     instruction: str = Field(default="", max_length=500)
     # Nomor paragraf di bagian itu, mulai 0. Kosong berarti seluruh bagian ditulis ulang.
@@ -276,7 +282,6 @@ class SectionRewriteRequest(BaseModel):
     # Arahan cepat dari tombol pilihan. Teks perintahnya disusun di server supaya konsisten.
     presets: List[Literal["clarify", "example", "natural", "formal"]] = Field(default_factory=list, max_length=4)
     length: Literal["same", "shorter", "longer"] = "same"
-    engine: Literal["gemini", "claude"] = "gemini"
 
 
 class TaskUpdateResponse(BaseModel):

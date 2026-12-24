@@ -102,8 +102,26 @@
         </select>
 
         <details id="claude-usage" class="account-menu hidden">
-          <summary class="status-badge cursor-pointer list-none" aria-label="Pemakaian Claude"><span id="claude-usage-label" class="tabular-nums">Jatah</span></summary>
+          <summary class="status-badge cursor-pointer list-none" aria-label="Setelan dan jatah Claude"><span id="claude-usage-label" class="tabular-nums">Jatah</span></summary>
           <div class="account-pop !p-4 w-64">
+            <div class="grid grid-cols-2 gap-2 mb-4">
+              <div>
+                <label for="select-claude-model" class="label">Model</label>
+                <select id="select-claude-model" class="field !px-2 !py-1.5 !text-xs">
+                  <option value="haiku">Haiku</option>
+                  <option value="sonnet" selected>Sonnet</option>
+                  <option value="opus">Opus</option>
+                </select>
+              </div>
+              <div>
+                <label for="select-claude-effort" class="label">Effort</label>
+                <select id="select-claude-effort" class="field !px-2 !py-1.5 !text-xs">
+                  <option value="low">Low</option>
+                  <option value="medium" selected>Medium</option>
+                  <option value="high">High</option>
+                </select>
+              </div>
+            </div>
             <div id="claude-usage-body" class="space-y-3 text-[11px] text-ink-2" aria-live="polite"></div>
             <button type="button" id="btn-claude-usage" class="btn btn-secondary mt-4 w-full px-3 py-1.5 text-xs">Cek sekarang</button>
           </div>

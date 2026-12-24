@@ -6,6 +6,7 @@ from docx.enum.text import WD_ALIGN_PARAGRAPH
 from docx.oxml import OxmlElement
 from docx.oxml.ns import qn
 from tools.citation_formatter import build_academic_reference_data
+from tools.table_text import split_tables
 
 
 from tools.paths import STORAGE_DIR
@@ -20,6 +21,24 @@ def set_a4_margins(doc: Document):
         section.left_margin = Cm(4.0)
         section.bottom_margin = Cm(3.0)
         section.right_margin = Cm(3.0)
+
+
+def add_table(doc: Document, rows: List[List[str]]):
+    table = doc.add_table(rows=len(rows), cols=len(rows[0]))
+    table.style = "Table Grid"
+    table.autofit = True
+    for r, row in enumerate(rows):
+        for c, value in enumerate(row):
+            # Lebar awal mengikuti isi, tanpa ini matriks 2x2 melebar sepenuh halaman
+            table.cell(r, c).width = Cm(max(1.2, 0.25 * max(len(x[c]) for x in rows) + 0.6))
+            p = table.cell(r, c).paragraphs[0]
+            p.alignment = WD_ALIGN_PARAGRAPH.CENTER
+            p.paragraph_format.space_after = Pt(0)
+            p.paragraph_format.line_spacing = 1.0
+            # Matriks tidak dipotong pergantian halaman
+            p.paragraph_format.keep_with_next = r < len(rows) - 1
+            p.add_run(value)
+    doc.add_paragraph().paragraph_format.space_after = Pt(0)
 
 
 def create_assignment_docx(
@@ -85,12 +104,20 @@ def create_assignment_docx(
             para_clean = para.strip()
             if not para_clean:
                 continue
-            p = doc.add_paragraph()
-            p.alignment = WD_ALIGN_PARAGRAPH.JUSTIFY
-            p.paragraph_format.first_line_indent = Inches(0.5)
-            p_run = p.add_run(para_clean)
-            p_run.font.name = "Times New Roman"
-            p_run.font.size = Pt(12)
+            for block in split_tables(para_clean):
+                if isinstance(block, list):
+                    add_table(doc, block)
+                    continue
+                p = doc.add_paragraph()
+                # Langkah hitungan berisi banyak baris pendek. Kalau rata kanan kiri, Word merenggangkan tiap barisnya.
+                if "\n" in para_clean:
+                    p.alignment = WD_ALIGN_PARAGRAPH.LEFT
+                else:
+                    p.alignment = WD_ALIGN_PARAGRAPH.JUSTIFY
+                    p.paragraph_format.first_line_indent = Inches(0.5)
+                p_run = p.add_run(block)
+                p_run.font.name = "Times New Roman"
+                p_run.font.size = Pt(12)
 
     # Daftar Pustaka / References
     if language:

@@ -902,7 +902,8 @@ async def generate_academic_draft(
       Penyelesaian: substitusi angka ke rumus lalu penyederhanaan baris demi baris. DILARANG melompat langsung ke hasil.
       Jawaban: nilai akhir yang tegas beserta satuan SI atau notasi kompleksitas seperti O(n log n).
     - Untuk sistem persamaan, nilai eigen, optimasi, atau persamaan aljabar, substitusikan balik hasilnya ke persamaan awal sampai ruas kiri sama dengan ruas kanan sebelum menulis Jawaban. Tulis satu baris cek singkat.
-    - Matriks, tabel kebenaran, tabel distribusi frekuensi, dan peta Karnaugh ditulis satu baris per baris dengan pemisah ' | ' dan baris judul kolom.
+    - Matriks, tabel kebenaran, tabel distribusi frekuensi, dan peta Karnaugh ditulis satu baris per baris dengan pemisah ' | ' di antara kolom, misal '2 | 0 | -1', dan baris judul kolom kalau berupa tabel. Nama matriks ditulis di baris sendiri sebelumnya.
+    - DILARANG menjajarkan beberapa matriks di satu baris seperti '| 1 2 | × | 3 | = | 5 |'. Perkalian matriks ditulis per elemen, misal 'baris 1: 1(3) + 2(4) = 11', lalu matriks hasilnya.
     - Pakai simbol Unicode seperti ², ³, ⁻¹, √, ∑, ∫, ≤, ≥, ×, ÷, π, μ, ε, λ, Ω. DILARANG KERAS LaTeX seperti \\frac, \\sqrt, \\begin{matrix}, atau tanda $.
     """
 

@@ -4,12 +4,54 @@ from reportlab.lib.pagesizes import A4
 from reportlab.lib.units import cm
 from reportlab.lib.styles import getSampleStyleSheet, ParagraphStyle
 from reportlab.lib.enums import TA_JUSTIFY, TA_CENTER, TA_LEFT
-from reportlab.platypus import SimpleDocTemplate, Paragraph, Spacer
+from reportlab.lib.colors import black
+from reportlab.pdfbase import pdfmetrics
+from reportlab.pdfbase.ttfonts import TTFont
+from reportlab.platypus import SimpleDocTemplate, KeepTogether, Paragraph, Spacer, Table
 from xml.sax.saxutils import escape
 from tools.citation_formatter import build_academic_reference_data
+from tools.table_text import split_tables
 
 
 from tools.paths import STORAGE_DIR
+
+FONT_DIR = os.path.join(os.environ.get("WINDIR", r"C:\Windows"), "Fonts")
+
+
+def _load_fonts() -> tuple:
+    """Times New Roman dari Windows, karena Times bawaan PDF tidak punya ⁵, λ₁, dan ⁻¹ sehingga tercetak kotak hitam.
+    Simbol yang tidak ada di Times, seperti ∈ dan ⊕, diambil dari Cambria Math."""
+    try:
+        for name, filename in (("ATC", "times.ttf"), ("ATC-Bold", "timesbd.ttf"), ("ATC-Italic", "timesi.ttf")):
+            pdfmetrics.registerFont(TTFont(name, os.path.join(FONT_DIR, filename)))
+        pdfmetrics.registerFont(TTFont("ATC-Math", os.path.join(FONT_DIR, "cambria.ttc"), subfontIndex=1))
+        pdfmetrics.registerFontFamily("ATC", normal="ATC", bold="ATC-Bold", italic="ATC-Italic", boldItalic="ATC-Bold")
+        return "ATC", "ATC-Bold"
+    except Exception as e:
+        print(f"Peringatan: font Windows tidak bisa dimuat, PDF memakai Times bawaan: {e}")
+        return "Times-Roman", "Times-Bold"
+
+
+FONT, FONT_BOLD = _load_fonts()
+
+
+def _markup(text: str) -> str:
+    """Teks naskah jadi markup ReportLab yang aman, simbol di luar Times dialihkan ke font matematika."""
+    safe = escape(text)
+    if FONT == "ATC":
+        known = pdfmetrics.getFont(FONT).face.charToGlyph
+        safe = "".join(c if ord(c) in known or c == "\n" else f'<font name="ATC-Math">{c}</font>' for c in safe)
+    return safe.replace("\n", "<br/>")
+
+
+def _table(rows: List[List[str]], max_width: float) -> Table:
+    style = ParagraphStyle(name="Cell", fontName=FONT, fontSize=11, leading=14, alignment=TA_CENTER)
+    widths = [max(pdfmetrics.stringWidth(r[c], FONT, 11) for r in rows) + 20 for c in range(len(rows[0]))]
+    scale = min(1, max_width / sum(widths))
+    return Table(
+        [[Paragraph(_markup(c), style) for c in r] for r in rows], colWidths=[w * scale for w in widths],
+        hAlign="LEFT", style=[("GRID", (0, 0), (-1, -1), 0.5, black), ("VALIGN", (0, 0), (-1, -1), "MIDDLE")], spaceBefore=2, spaceAfter=8,
+    )
 
 
 def create_assignment_pdf(
@@ -38,7 +80,7 @@ def create_assignment_pdf(
 
     title_style = ParagraphStyle(
         name="AcademicTitle",
-        fontName="Times-Bold",
+        fontName=FONT_BOLD,
         fontSize=14,
         leading=18,
         alignment=TA_CENTER,
@@ -47,7 +89,7 @@ def create_assignment_pdf(
 
     heading_style = ParagraphStyle(
         name="AcademicHeading",
-        fontName="Times-Bold",
+        fontName=FONT_BOLD,
         fontSize=12,
         leading=16,
         alignment=TA_LEFT,
@@ -58,7 +100,7 @@ def create_assignment_pdf(
 
     body_style = ParagraphStyle(
         name="AcademicBody",
-        fontName="Times-Roman",
+        fontName=FONT,
         fontSize=12,
         leading=18,
         alignment=TA_JUSTIFY,
@@ -66,9 +108,12 @@ def create_assignment_pdf(
         spaceAfter=8,
     )
 
+    # Langkah hitungan dan dialog berisi banyak baris pendek, jadi rata kiri tanpa inden
+    lines_style = ParagraphStyle(name="AcademicLines", parent=body_style, alignment=TA_LEFT, firstLineIndent=0)
+
     ref_style = ParagraphStyle(
         name="AcademicRef",
-        fontName="Times-Roman",
+        fontName=FONT,
         fontSize=10,
         leading=14,
         alignment=TA_JUSTIFY,
@@ -80,14 +125,14 @@ def create_assignment_pdf(
     story = []
 
     # Judul
-    story.append(Paragraph(title.upper(), title_style))
+    story.append(Paragraph(_markup(title.upper()), title_style))
     story.append(Spacer(1, 15))
 
     # Identitas mahasiswa di bawah judul. Di-escape karena ReportLab membaca teks sebagai markup.
     if identity_lines:
-        identity_style = ParagraphStyle(name="Identity", fontName="Times-Roman", fontSize=12, leading=16)
+        identity_style = ParagraphStyle(name="Identity", fontName=FONT, fontSize=12, leading=16)
         for line in identity_lines:
-            story.append(Paragraph(escape(line), identity_style))
+            story.append(Paragraph(_markup(line), identity_style))
         story.append(Spacer(1, 15))
 
     # Bab dan Subbab
@@ -96,14 +141,17 @@ def create_assignment_pdf(
         content = section.get("content", "")
 
         if heading and heading.strip():
-            story.append(Paragraph(heading, heading_style))
+            story.append(Paragraph(_markup(heading), heading_style))
 
         paragraphs = content.split("\n\n")
         for para in paragraphs:
             # Baris tunggal dipertahankan agar dialog terjemahan tetap satu giliran per baris
-            para_clean = para.strip().replace("\n", "<br/>")
-            if para_clean:
-                story.append(Paragraph(para_clean, body_style))
+            for block in split_tables(para.strip()):
+                if isinstance(block, list):
+                    # Matriks tidak dipotong pergantian halaman, tabel yang lebih panjang dari halaman tetap boleh
+                    story.append(KeepTogether(_table(block, doc.width)))
+                else:
+                    story.append(Paragraph(_markup(block), lines_style if "\n" in para.strip() else body_style))
 
     # Daftar Pustaka / References
     if language:
@@ -120,12 +168,12 @@ def create_assignment_pdf(
     for ref in references:
         ref_data = build_academic_reference_data(ref, is_en=is_en_doc)
 
-        author_esc = escape(ref_data["authors"])
-        year_esc = escape(ref_data["year"])
-        title_esc = escape(ref_data["title"])
-        venue_esc = escape(ref_data["venue"])
-        details_esc = escape(ref_data["pub_details"])
-        doi_esc = escape(ref_data["doi"])
+        author_esc = _markup(ref_data["authors"])
+        year_esc = _markup(ref_data["year"])
+        title_esc = _markup(ref_data["title"])
+        venue_esc = _markup(ref_data["venue"])
+        details_esc = _markup(ref_data["pub_details"])
+        doi_esc = _markup(ref_data["doi"])
 
         venue_html = f" <i>{venue_esc}</i>" if venue_esc else ""
         if venue_esc and details_esc:

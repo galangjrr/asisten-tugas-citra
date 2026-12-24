@@ -15,6 +15,7 @@ const STORAGE = {
   // Rubrik dosen dan spesifikasi jawaban ikut disimpan, supaya batas kata dosen tidak hilang saat aplikasi dibuka ulang
   draftSetup: "atc-question-setup",
   mode: "atc-mode",
+  engine: "atc-writing-engine",
   taskType: "atc-task-type"
 };
 
@@ -50,6 +51,8 @@ const State = {
   maxStep: 1,
   taskType: null,
   mode: "jurnal",
+  // Mesin penulis naskah: gemini atau claude. Claude hanya bisa dipilih jika server menyediakannya.
+  engine: "gemini",
   questionFileName: "",
   // Batas per soal yang berbeda tiap nomor dari lembar soal, misal soal 1 maksimal 200 dan soal 2 maksimal 300
   detectedItemLimits: null,
@@ -141,7 +144,7 @@ const Api = {
   extractScreenshot: (dataUrl) => Api.postJson("/api/extract-screenshot", { image_data: dataUrl }),
   updateTask: (id, doc) => Api.request(`/api/tasks/${id}`, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(doc) }),
   // options: instruction, paragraph (nomor paragraf atau null), presets, length
-  rewriteSection: (id, index, options) => Api.postJson(`/api/tasks/${id}/sections/${index}/rewrite`, options),
+  rewriteSection: (id, index, options) => Api.postJson(`/api/tasks/${id}/sections/${index}/rewrite`, { ...options, engine: State.engine }),
   getSavedModules: () => Api.request("/api/saved-modules"),
   loadSavedModule: (moduleId) => Api.postJson("/api/saved-modules/load", { module_id: moduleId }),
   saveSavedModule: (payload) => Api.postJson("/api/saved-modules/save", payload)
@@ -154,6 +157,7 @@ const $ = (id) => document.getElementById(id);
 
 const dom = {
   statusBadge: $("api-status-badge"),
+  selectEngine: $("select-engine"),
   coursePill: $("course-pill"),
   coursePillCode: $("course-pill-code"),
   coursePillName: $("course-pill-name"),
@@ -970,7 +974,7 @@ const UI = {
     dom.resultShortfall.classList.toggle("hidden", !short);
     if (short) {
       dom.resultShortfall.replaceChildren(
-        el("span", "flex-1 min-w-[12rem]", `Baru ${formatNumber(State.doc.wordCount)} dari minimal ${formatNumber(min)} kata dosen. Pengembangan otomatis belum berhasil, biasanya karena Gemini sedang sibuk.`),
+        el("span", "flex-1 min-w-[12rem]", `Baru ${formatNumber(State.doc.wordCount)} dari minimal ${formatNumber(min)} kata dosen. Pengembangan otomatis belum berhasil, biasanya karena mesin tulis sedang sibuk.`),
         UI.docButton(`Kembangkan sampai ${formatNumber(min)} kata`, true, expandToMinimum)
       );
     }
@@ -1510,7 +1514,8 @@ function buildGeneratePayload(paperIds) {
     citation_style: dom.citation.value === "daftar" ? "list_only" : "in_text",    student_name: dom.studentName.value.trim(),
     student_id: dom.studentId.value.trim(),
     course_name: dom.courseName.value.trim(),
-    task_type: State.taskType
+    task_type: State.taskType,
+    engine: State.engine
   };
 }
 
@@ -1643,9 +1648,12 @@ async function checkSystemHealth() {
   clearTimeout(healthTimer);
   try {
     const data = await Api.health();
-    if (data.writer_model) {
+    dom.selectEngine.classList.toggle("hidden", !data.claude_model);
+    State.engine = data.claude_model && storage.get(STORAGE.engine) === "claude" ? "claude" : "gemini";
+    dom.selectEngine.value = State.engine;
+    if (State.engine === "claude") {
       const hint = data.ai_state === "no_key" ? "GEMINI_API_KEY belum diisi, jadi OCR dan baca soal belum jalan." : "OCR, baca soal, dan pencarian tetap lewat Gemini.";
-      UI.renderStatus("is-ready is-breathing", "Claude menulis", data.writer_model, `Naskah ditulis langganan Claude kamu. ${hint}`);
+      UI.renderStatus("is-ready is-breathing", "Claude siap", data.claude_model, `Naskah ditulis langganan Claude kamu. ${hint}`);
       healthTimer = setTimeout(checkSystemHealth, HEALTH_POLL_MS);
       return;
     }
@@ -2404,8 +2412,8 @@ async function generate() {
       State.maxStep = returnStep;
       goStep(returnStep);
     }
-    if (err instanceof ApiError && err.isRateLimited) {
-      UI.showAlert("Gemini sedang jeda", `${err.message} Tunggu lampu status di pojok kanan atas kembali hijau, lalu coba lagi.`, { retry: generate });
+    if (State.engine === "gemini" && err instanceof ApiError && err.isRateLimited) {
+      UI.showAlert("Gemini sedang jeda", `${err.message}`, { retry: generate });
     } else {
       UI.showError("Naskah belum berhasil disusun", err, generate);
     }
@@ -2548,7 +2556,8 @@ async function rewriteSection(article, index, options) {
     bar.style.width = `${w}%`;
     return bar;
   });
-  const status = el("p", "doc-error !text-stone-500", target ? `Gemini sedang menulis ulang paragraf ${paragraph + 1}` : "Gemini sedang menulis ulang bagian ini");
+  const name = State.engine === "claude" ? "Claude" : "Gemini";
+  const status = el("p", "doc-error !text-stone-500", target ? `${name} sedang menulis ulang paragraf ${paragraph + 1}` : `${name} sedang menulis ulang bagian ini`);
   status.setAttribute("role", "status");
   // Satu paragraf: hanya paragraf itu yang diganti kerangka, paragraf lain tetap terbaca
   if (target) target.replaceWith(...skeleton, status);
@@ -2607,7 +2616,7 @@ async function expandToMinimum() {
   }
   // Kotak peringatan tetap tampil selama masih kurang, jadi pesan gagal ditaruh di sana bersama tombol coba lagi
   if (failure && State.doc.wordCount < State.doc.wordMin) {
-    dom.resultShortfall.firstChild.textContent = `Baru ${formatNumber(State.doc.wordCount)} dari minimal ${formatNumber(State.doc.wordMin)} kata. ${failure} Coba lagi setelah status Gemini hijau.`;
+    dom.resultShortfall.firstChild.textContent = `Baru ${formatNumber(State.doc.wordCount)} dari minimal ${formatNumber(State.doc.wordMin)} kata. ${failure}`;
   } else {
     UI.toast(`Naskah sekarang ${formatNumber(State.doc.wordCount)} kata`);
   }
@@ -2771,6 +2780,11 @@ function init() {
   const savedTheme = storage.get(STORAGE.theme);
   const prefersDark = window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches;
   applyTheme(savedTheme ? savedTheme === "dark" : prefersDark);
+  dom.selectEngine.addEventListener("change", () => {
+    State.engine = dom.selectEngine.value;
+    storage.set(STORAGE.engine, State.engine);
+    checkSystemHealth();
+  });
   $("btn-toggle-theme").addEventListener("click", () => {
     const next = !document.documentElement.classList.contains("dark");
     applyTheme(next);

@@ -95,6 +95,12 @@
           </div>
         </details>
 
+        <!-- Hanya tampil jika Claude tersedia di laptop ini -->
+        <select id="select-engine" class="status-badge cursor-pointer hidden" aria-label="Mesin penulis naskah" title="Mesin penulis naskah. OCR, baca soal, dan pencarian selalu lewat Gemini.">
+          <option value="gemini">Tulis: Gemini</option>
+          <option value="claude">Tulis: Claude</option>
+        </select>
+
         <div id="api-status-badge" role="status" aria-live="polite" class="status-badge">
           <span class="status-dot bg-stone-400"></span>
           <span>Memeriksa Gemini</span>

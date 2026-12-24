@@ -4,21 +4,26 @@ Hanya untuk pemilik langganan di mode dev. Anthropic melarang aplikasi memakai k
 untuk melayani orang lain, jadi versi terpasang tidak pernah memakainya dan SDK-nya tidak ikut dibundel.
 """
 import asyncio
+import importlib.util
 import os
 import sys
 import tempfile
+from contextvars import ContextVar
 from types import SimpleNamespace
 from typing import Any
 
 # Menulis naskah panjang butuh lebih lama daripada batas per model Gemini
 CLAUDE_TIMEOUT_SECONDS = 240.0
 
+# Mesin tulis pilihan pengguna untuk permintaan yang sedang berjalan, disetel di api/routes.py
+writing_engine: ContextVar[str] = ContextVar("writing_engine", default="gemini")
+
 
 def claude_model() -> str:
-    """Nama model dari ATC_CLAUDE_MODEL, misal sonnet. Kosong berarti fitur ini mati."""
-    if getattr(sys, "frozen", False):
+    """Model Claude yang dipakai. Kosong berarti Claude tidak tersedia: versi terpasang atau SDK belum dipasang."""
+    if getattr(sys, "frozen", False) or not importlib.util.find_spec("claude_agent_sdk"):
         return ""
-    return os.getenv("ATC_CLAUDE_MODEL", "").strip()
+    return os.getenv("ATC_CLAUDE_MODEL", "").strip() or "sonnet"
 
 
 async def _ask(prompt: str, config: Any) -> str:

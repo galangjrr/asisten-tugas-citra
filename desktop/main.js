@@ -32,11 +32,15 @@ let tutonWin = null;
 // Profil Chromium disimpan permanen supaya localStorage seperti nama dan NIM tetap ingat
 app.setPath("userData", path.join(DATA_DIR, "electron"));
 
-function findFreePort() {
+// localStorage terikat ke alamat lengkap dengan port. Port yang berganti tiap dibuka membuat nama, NIM, draf,
+// dan pilihan mesin tulis hilang, jadi port tetap dicoba dulu. Port acak hanya dipakai kalau port ini terisi.
+const PREFERRED_PORT = 47613;
+
+function findFreePort(preferred = PREFERRED_PORT) {
   return new Promise((resolve, reject) => {
     const srv = net.createServer();
-    srv.once("error", reject);
-    srv.listen(0, HOST, () => {
+    srv.once("error", (err) => (preferred ? resolve(findFreePort(0)) : reject(err)));
+    srv.listen(preferred, HOST, () => {
       const { port } = srv.address();
       srv.close(() => resolve(port));
     });

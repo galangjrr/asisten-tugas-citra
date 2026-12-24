@@ -25,7 +25,7 @@ from tools.question_reader import parse_question_document, structure_question_te
 from tools.reading_doc_reader import read_reading_doc, split_marked_pages, MAX_READING_DOC_BYTES
 from tools.content_chunker import chunk_paragraphs
 from tools.publication_lookup import lookup_publication
-from tools.claude_writer import claude_model
+from tools.claude_writer import claude_model, writing_engine
 from tools.gemini_client import get_ai_status
 from tools.module_library import list_saved_modules, load_saved_module, save_module_to_library
 from agents.generator import generate_academic_draft, rewrite_section
@@ -57,8 +57,21 @@ async def check_health():
         active_model=ai["model"],
         retry_in=ai["retry_in"],
         env_file=os.path.abspath(".env"),
-        writer_model=claude_model() or None,
+        claude_model=claude_model() or None,
     )
+
+
+def select_engine(engine: str) -> None:
+    """Memasang mesin tulis untuk permintaan ini saja."""
+    if engine == "claude" and not claude_model():
+        raise HTTPException(status_code=400, detail="Claude tidak tersedia di aplikasi ini. Ganti mesin tulis ke Gemini.")
+    writing_engine.set(engine)
+
+
+def writer_error(engine: str) -> HTTPException:
+    if engine == "claude":
+        return HTTPException(status_code=502, detail="Claude gagal menulis. Jatah langganan mungkin habis atau Claude Code belum login. Coba lagi, atau ganti mesin tulis ke Gemini di kanan atas.")
+    return HTTPException(status_code=503, detail="Gemini sedang sibuk, kena limit, atau mengirim naskah yang rusak. Tunggu status kembali hijau lalu coba lagi.")
 
 
 def safe_filename_part(text: str) -> str:
@@ -227,7 +240,8 @@ async def update_task(task_id: str, payload: TaskEditRequest):
 
 @router.post("/tasks/{task_id}/sections/{index}/rewrite", response_model=TaskUpdateResponse)
 async def rewrite_task_section(task_id: str, index: int, payload: SectionRewriteRequest):
-    """Menulis ulang satu bagian naskah dengan Gemini tanpa mengubah bagian lain."""
+    """Menulis ulang satu bagian naskah tanpa mengubah bagian lain."""
+    select_engine(payload.engine)
     task = get_task_or_404(task_id)
     if not 0 <= index < len(task["sections"]):
         raise HTTPException(status_code=400, detail="Nomor bagian tidak valid.")
@@ -258,7 +272,7 @@ async def rewrite_task_section(task_id: str, index: int, payload: SectionRewrite
         raise HTTPException(status_code=400, detail=str(e))
     except Exception as e:
         print(f"Error tulis ulang bagian: {e}")
-        raise HTTPException(status_code=503, detail="Gemini sedang sibuk atau kena limit. Tunggu status kembali hijau lalu coba lagi.")
+        raise writer_error(payload.engine)
 
     task["sections"][index] = new_section
     build_task_files(task_id, task)
@@ -608,6 +622,7 @@ async def search_papers(payload: SearchRequest):
 @router.post("/generate", response_model=GenerateResponse)
 async def generate_task(payload: GenerateRequest):
     """Mengunduh berkas naskah terpilih, mengekstrak isi teks, dan merangkai draf tugas."""
+    select_engine(payload.engine)
     missing = sum(pid not in CACHED_PAPERS for pid in payload.paper_ids)
     if missing:
         raise HTTPException(
@@ -661,7 +676,6 @@ async def generate_task(payload: GenerateRequest):
             detail="PDF dan abstrak semua naskah terpilih tidak bisa dibaca. Pilih sumber jurnal lain."
         )
 
-    # Rangkai draf lewat Gemini dengan proteksi antrean
     try:
         draft_result = await generate_academic_draft(
             topic=payload.topic,
@@ -679,11 +693,8 @@ async def generate_task(payload: GenerateRequest):
             citation_style=payload.citation_style,
         )
     except Exception as e:
-        print(f"Error pada generasi Gemini: {e}")
-        raise HTTPException(
-            status_code=503,
-            detail="Gemini sedang sibuk atau mengirim naskah yang rusak. Silakan tekan tombol tulis sekali lagi."
-        )
+        print(f"Error saat menulis naskah lewat {payload.engine}: {e}")
+        raise writer_error(payload.engine)
 
     task_id = str(uuid.uuid4())[:8]
     title = draft_result.get("title", payload.topic)

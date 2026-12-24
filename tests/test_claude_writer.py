@@ -4,6 +4,9 @@ from types import SimpleNamespace
 
 import pytest
 
+from fastapi import HTTPException
+
+from api import routes
 from tools import claude_writer, gemini_client as gc
 
 
@@ -15,7 +18,6 @@ def writer(monkeypatch):
         calls.append(prompt)
         return SimpleNamespace(text="dari claude")
 
-    monkeypatch.setenv("ATC_CLAUDE_MODEL", "sonnet")
     monkeypatch.setattr(gc, "write_with_claude", fake_write)
     return calls
 
@@ -33,28 +35,33 @@ def fake_gemini(monkeypatch):
     monkeypatch.setattr(gc, "get_active_models", models)
 
 
-def run(category):
-    return asyncio.run(gc.generate_with_fallback(category, "halo")).text
+def run(category, engine="claude"):
+    async def request():
+        claude_writer.writing_engine.set(engine)
+        return (await gc.generate_with_fallback(category, "halo")).text
+    return asyncio.run(request())
 
 
-def test_only_writing_goes_to_claude(writer, monkeypatch):
+def test_engine_choice_only_affects_writing(writer, monkeypatch):
     fake_gemini(monkeypatch)
     assert run("generation") == "dari claude"
     assert run("fast") == "dari gemini"
+    assert run("generation", "gemini") == "dari gemini"
 
 
-def test_claude_failure_falls_back_to_gemini(writer, monkeypatch):
+def test_claude_failure_is_not_silently_replaced(writer, monkeypatch):
     async def broken(prompt, config):
         raise RuntimeError("limit")
 
     fake_gemini(monkeypatch)
     monkeypatch.setattr(gc, "write_with_claude", broken)
-    assert run("generation") == "dari gemini"
+    with pytest.raises(RuntimeError):
+        run("generation")
 
 
-def test_installed_app_never_uses_subscription(writer, monkeypatch):
-    fake_gemini(monkeypatch)
+def test_installed_app_rejects_claude(monkeypatch):
     monkeypatch.setattr(sys, "frozen", True, raising=False)
     assert claude_writer.claude_model() == ""
-    assert run("generation") == "dari gemini"
-    assert writer == []
+    with pytest.raises(HTTPException) as err:
+        routes.select_engine("claude")
+    assert err.value.status_code == 400

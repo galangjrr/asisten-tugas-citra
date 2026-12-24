@@ -12,8 +12,8 @@ class HealthResponse(BaseModel):
     retry_in: Optional[int] = None
     # Lokasi .env yang dibaca backend, ditampilkan di UI saat API key belum disetel
     env_file: Optional[str] = None
-    # Terisi jika naskah ditulis langganan Claude pribadi, hanya di mode dev
-    writer_model: Optional[str] = None
+    # Terisi jika Claude bisa dipilih sebagai mesin tulis, hanya di mode dev
+    claude_model: Optional[str] = None
 
 
 class PaperItem(BaseModel):
@@ -82,6 +82,7 @@ class GenerateRequest(BaseModel):
     # list_only: rujukan cukup di daftar pustaka, badan naskah tanpa sitasi seperti (Prakosa, 2022). Sering diminta di forum Tuton.
     citation_style: Literal["in_text", "list_only"] = "in_text"    # Jenis tugas dari layar sambutan. Kosong berarti klien lama, prompt tidak diberi konteks kampus.
     task_type: Optional[Literal["ut-diskusi", "ut-tugas", "umum"]] = None
+    engine: Literal["gemini", "claude"] = "gemini"
 
 
 class EvidenceItem(BaseModel):
@@ -260,6 +261,7 @@ class SectionRewriteRequest(BaseModel):
     # Arahan cepat dari tombol pilihan. Teks perintahnya disusun di server supaya konsisten.
     presets: List[Literal["clarify", "example", "natural", "formal"]] = Field(default_factory=list, max_length=4)
     length: Literal["same", "shorter", "longer"] = "same"
+    engine: Literal["gemini", "claude"] = "gemini"
 
 
 class TaskUpdateResponse(BaseModel):

@@ -63,6 +63,10 @@ const State = {
   detectedSections: null,
   // Jenis soal hasil deteksi, misal "soal hitungan"
   detectedKind: "",
+  // Status mesin tulis terakhir untuk badge di kanan atas
+  status: { label: "Memeriksa Gemini", hint: "Tunggu sebentar.", type: "warn" },
+  statusProblem: null,
+  statusAlert: false,
   // Setelan yang sudah diubah sendiri oleh pengguna tidak ditimpa deteksi soal
   manual: { mode: false, tone: false, spec: false },
   specSource: null,
@@ -90,7 +94,7 @@ const storage = {
     try { return localStorage.getItem(key) || ""; } catch (err) { return ""; }
   },
   set(key, value) {
-    try { localStorage.setItem(key, value); } catch (err) { /* profil webview read-only, abaikan */ }
+    try { localStorage.setItem(key, value); return true; } catch (err) { return false; }
   },
   remove(key) {
     try { localStorage.removeItem(key); } catch (err) { /* abaikan */ }
@@ -105,9 +109,6 @@ class ApiError extends Error {
     super(message);
     this.status = status;
   }
-  get isRateLimited() {
-    return this.status === 429 || this.status === 503 || /limit|sibuk|jeda|quota|kuota/i.test(this.message);
-  }
 }
 
 const Api = {
@@ -116,15 +117,14 @@ const Api = {
     try {
       res = await fetch(url, options);
     } catch (err) {
-      throw new ApiError("Server lokal tidak merespons. Tutup lalu buka lagi aplikasinya.", 0);
+      throw new ApiError("Mesin aplikasi tidak merespons. Tutup lalu buka lagi aplikasinya. Draf soal tetap tersimpan.", 0);
     }
     let data = null;
     try { data = await res.json(); } catch (err) { data = null; }
     if (!res.ok) {
       const detail = data && data.detail;
       const message = typeof detail === "string" ? detail
-        : Array.isArray(detail) ? "Ada isian yang belum valid. Periksa lagi lalu coba ulang."
-        : `Server membalas kode ${res.status}.`;
+        : `Aplikasi gagal memproses permintaan ini, kode ${res.status}. Coba sekali lagi, lalu buka ulang aplikasi kalau masih gagal.`;
       throw new ApiError(message, res.status);
     }
     return data;
@@ -136,6 +136,14 @@ const Api = {
     const form = new FormData();
     form.append("file", file);
     return this.request(url, { method: "POST", body: form });
+  },
+  // Unduhan dicek dulu, karena membuka tautan yang gagal mengganti seluruh layar aplikasi jadi teks galat
+  async checkDownload(url) {
+    let res;
+    try { res = await fetch(url); } catch (err) { throw new ApiError("Mesin aplikasi tidak merespons. Tutup lalu buka lagi aplikasinya.", 0); }
+    if (res.ok) return res.body && res.body.cancel();
+    const data = await res.json().catch(() => null);
+    throw new ApiError((data && data.detail) || `Berkas gagal disiapkan, kode ${res.status}.`, res.status);
   },
   health: () => Api.request("/api/health"),
   checkClaudeUsage: () => Api.postJson("/api/claude-usage", {}),
@@ -414,9 +422,10 @@ function formatAcademicReferenceText(ref, isEnDoc) {
 // ---------- Alert, toast, konfirmasi ----------
 const UI = {
   showAlert(title, message, { type = "error", retry = null, retryLabel = "Coba lagi" } = {}) {
-    const box = el("div", `alert ${type === "error" ? "alert-error" : "alert-success"}`);
+    State.statusAlert = false;
+    const box = el("div", `alert alert-${type}`);
     const icon = el("span");
-    icon.innerHTML = type === "error" ? ICON.alert : ICON.success;
+    icon.innerHTML = type === "success" ? ICON.success : ICON.alert;
     const body = el("div", "flex-1 min-w-0");
     body.append(el("p", "alert-title", title), el("p", "alert-body", message));
     box.append(icon.firstChild, body);
@@ -436,7 +445,8 @@ const UI = {
   },
 
   showError(title, err, retry) {
-    const message = err instanceof ApiError ? err.message : "Terjadi kendala tak terduga. Coba ulangi sekali lagi.";
+    if (!(err instanceof ApiError)) console.error(title, err);
+    const message = err instanceof ApiError ? err.message : `Ada galat di tampilan aplikasi. Coba sekali lagi, lalu buka ulang aplikasi kalau masih gagal. Rincian: ${(err && err.message) || err}`;
     UI.showAlert(title, message, { retry });
   },
 
@@ -445,15 +455,16 @@ const UI = {
     dom.alert.replaceChildren();
   },
 
-  toast(message) {
+  // type "info" untuk pemberitahuan yang bukan keberhasilan, tampil lebih lama karena perlu dibaca
+  toast(message, type = "success") {
     const node = el("div", "toast");
-    node.innerHTML = ICON.check;
+    node.innerHTML = type === "success" ? ICON.check : ICON.alert;
     node.append(document.createTextNode(message));
     dom.toastRegion.append(node);
     setTimeout(() => {
       node.classList.add("is-leaving");
       setTimeout(() => node.remove(), 220);
-    }, 2600);
+    }, type === "success" ? 2600 : 6000);
   },
 
   confirm({ title, message, okLabel = "Lanjutkan" }) {
@@ -473,7 +484,25 @@ const UI = {
     dom.statusBadge.replaceChildren();
     dom.statusBadge.append(el("span", `status-dot ${dotClass}`), el("span", "", label));
     if (model) dom.statusBadge.append(el("span", "hidden lg:inline text-xs text-ink-3", model));
-    dom.statusBadge.title = hint;
+    dom.statusBadge.title = `${label}. ${hint}`;
+    State.status = { label, hint, type: dotClass.includes("is-ready") ? "success" : "warn" };
+  },
+
+  // Masalah yang menghalangi kerja muncul sekali sebagai pesan, lalu hilang sendiri begitu beres
+  announceStatus(problem) {
+    if (problem === State.statusProblem) return;
+    const recovered = State.statusProblem && !problem;
+    State.statusProblem = problem;
+    if (problem && dom.alert.classList.contains("hidden")) UI.showStatusAlert();
+    if (!recovered) return;
+    if (State.statusAlert) UI.clearAlert();
+    UI.toast("Sudah tersambung lagi, bisa lanjut");
+  },
+
+  showStatusAlert() {
+    const { label, hint, type } = State.status;
+    UI.showAlert(label, hint, type === "success" ? { type } : { type, retry: checkSystemHealth, retryLabel: "Cek lagi" });
+    State.statusAlert = true;
   },
 
   // Jendela yang waktu resetnya sudah lewat dihitung kosong lagi, karena angkanya baru diperbarui di balasan berikutnya
@@ -1419,7 +1448,7 @@ async function lookupPublicationInfo() {
   const box = dom.publicationResult;
   if (title.length < 3) {
     dom.materialTitle.focus();
-    UI.toast("Isi judul naskah dulu");
+    UI.toast("Isi judul naskah dulu", "info");
     return;
   }
   setBusy(dom.btnLookupPublication, true, "Mencari");
@@ -1744,11 +1773,18 @@ function startCooldownCountdown(seconds, model) {
   let left = seconds;
   const tick = () => {
     if (left <= 0) return checkSystemHealth();
-    UI.renderStatus("is-paused is-breathing", `Gemini jeda ${left} dtk`, model, "Google sedang membatasi permintaan. Tunggu hitungan selesai sebelum menulis naskah.");
+    UI.renderStatus("is-paused is-breathing", `Gemini jeda ${left} dtk`, model, "Google sedang membatasi permintaan. Tunggu hitungan selesai, lalu tulis lagi.");
     left -= 1;
     healthTimer = setTimeout(tick, 1000);
   };
   tick();
+}
+
+async function restartBackend() {
+  UI.toast("Menjalankan ulang mesin aplikasi", "info");
+  const ok = await window.desktop.restartBackend();
+  if (!ok) UI.showAlert("Mesin aplikasi belum bisa dijalankan", "Tutup aplikasi sepenuhnya, lalu buka lagi. Kalau masih gagal, nyalakan ulang laptop atau cek apakah antivirus memblokirnya.", { retry: restartBackend, retryLabel: "Jalankan ulang" });
+  checkSystemHealth();
 }
 
 async function checkSystemHealth() {
@@ -1761,21 +1797,24 @@ async function checkSystemHealth() {
     dom.claudeUsage.classList.toggle("hidden", State.engine !== "claude");
     if (data.claude_usage) UI.renderClaudeUsage(data.claude_usage);
     if (State.engine === "claude") {
-      const hint = data.ai_state === "no_key" ? "GEMINI_API_KEY belum diisi, jadi OCR dan baca soal belum jalan." : "OCR, baca soal, dan pencarian tetap lewat Gemini.";
+      const hint = data.ai_message ? `Baca berkas dan gambar belum jalan. ${data.ai_message}` : "OCR, baca soal, dan pencarian tetap lewat Gemini.";
       UI.renderStatus("is-ready is-breathing", "Claude siap", `${dom.claudeModel.value} ${dom.claudeEffort.value}`, `Naskah ditulis langganan Claude kamu. ${hint}`);
+      UI.announceStatus(null);
       healthTimer = setTimeout(checkSystemHealth, HEALTH_POLL_MS);
       return;
     }
+    if (data.ai_state === "cooldown") UI.announceStatus(null);
     if (data.ai_state === "cooldown") return startCooldownCountdown(data.retry_in || 30, data.active_model);
     if (data.ai_state === "ready") {
       UI.renderStatus("is-ready is-breathing", "Gemini siap", data.active_model, `Model aktif otomatis: ${data.active_model}`);
-    } else if (data.ai_state === "unavailable") {
-      UI.renderStatus("is-down", "Model tidak tersedia", null, "Semua model Gemini menolak akun ini. Cek kuota atau API key di Google AI Studio.");
     } else {
-      UI.renderStatus("is-paused", "API key belum disetel", null, `Isi GEMINI_API_KEY di ${data.env_file || "berkas .env"} lalu buka ulang aplikasi.`);
+      const label = { unavailable: "Model tidak tersedia", no_key: "Kunci Gemini belum diisi", bad_key: "Kunci Gemini ditolak", region: "Lokasi ditolak Google", offline: "Tidak ada internet" }[data.ai_state] || "Gemini bermasalah";
+      UI.renderStatus("is-down", label, null, data.ai_message);
     }
+    UI.announceStatus(data.ai_state === "ready" ? null : data.ai_state);
   } catch (err) {
-    UI.renderStatus("is-down", "Server offline", null, "Server lokal tidak merespons.");
+    UI.renderStatus("is-down", "Mesin aplikasi mati", null, err.message);
+    UI.announceStatus("server");
   }
   healthTimer = setTimeout(checkSystemHealth, HEALTH_POLL_MS);
 }
@@ -1798,8 +1837,7 @@ function saveDraft() {
   draftTimer = setTimeout(() => {
     const text = dom.topic.value;
     if (text.trim()) {
-      storage.set(STORAGE.draft, text);
-      dom.draftStatus.textContent = "Draf tersimpan otomatis";
+      dom.draftStatus.textContent = storage.set(STORAGE.draft, text) ? "Draf tersimpan otomatis" : "Draf gagal disimpan, salin soalmu dulu sebelum menutup aplikasi";
     } else {
       storage.remove(STORAGE.draft);
       dom.draftStatus.textContent = "";
@@ -1860,7 +1898,8 @@ async function detectTypedQuestion() {
     applySuggestion(data.suggestion);
     saveDraft();
   } catch (err) {
-    /* deteksi hanya pembantu, setelan tetap bisa dipilih sendiri */
+    dom.specNote.classList.remove("note-ok");
+    dom.specNote.textContent = "Soal belum bisa dibaca otomatis. Pilih sendiri setelan di bawah.";
   }
 }
 
@@ -1940,14 +1979,14 @@ async function resolveCourseCode() {
   try {
     const data = await Api.utLookup(code);
     if (!data.found || !data.exact) {
-      UI.toast(`Kode ${code} belum ada di katalog. Tulis nama mata kuliahnya langsung.`);
+      UI.toast(`Kode ${code} belum ada di katalog. Tulis nama mata kuliahnya langsung.`, "info");
       return;
     }
     dom.courseName.value = data.course.nama;
     State.courseCode = data.course.kode;
     UI.renderSummaries();
   } catch (err) {
-    /* katalog opsional, kode tetap tersimpan apa adanya */
+    UI.toast(`Nama mata kuliah ${code} gagal dicari. Tulis namanya langsung.`, "info");
   }
 }
 
@@ -2003,7 +2042,8 @@ async function readQuestion(label, loadingMessage, request, retry) {
     applySuggestion(data.suggestion);
     if (data.detected_course_code) applyDetectedCourse(data.detected_course_code);
     UI.renderUploadPanel();
-    UI.toast(data.detected_guidelines ? "Soal terbaca, rubrik dosen dipisahkan" : "Soal berhasil dibaca");
+    if (data.notice) UI.showAlert("Soal terbaca, tapi cek lagi isinya", data.notice, { type: "warn", retry, retryLabel: "Baca ulang" });
+    else UI.toast(data.detected_guidelines ? "Soal terbaca, rubrik dosen dipisahkan" : "Soal berhasil dibaca");
   } catch (err) {
     UI.renderUploadPanel();
     UI.showError("Soal belum terbaca", err, retry);
@@ -2282,7 +2322,7 @@ async function loadAndRenderSavedModules(forceToast = false) {
     renderSavedModulesCards();
     if (forceToast) UI.toast(`${State.savedModules.length} modul siap di pustaka`);
   } catch (err) {
-    console.warn("Gagal memuat pustaka modul tersimpan:", err);
+    UI.showError("Modul tersimpan gagal dimuat", err, () => loadAndRenderSavedModules(forceToast));
   }
 }
 
@@ -2404,6 +2444,7 @@ function attachUtLookup() {
       UI.renderUtResult(useful ? data : null, apply);
     } catch (err) {
       UI.renderUtResult(null);
+      UI.toast("Katalog mata kuliah gagal dicek. Judulnya tetap bisa diisi sendiri.", "info");
     } finally {
       dom.materialUtSpinner.classList.add("hidden");
     }
@@ -2448,7 +2489,7 @@ let rbvPageCounter = 0;
 
 async function enqueueRbvScreenshot(payload) {
   if (payload && payload.error) {
-    UI.toast(payload.error);
+    UI.showAlert("Halaman RBV belum terjepret", payload.error);
     return;
   }
   if (!payload || !payload.data) return;
@@ -2474,7 +2515,7 @@ async function enqueueRbvScreenshot(payload) {
     title: payload.title || "Ruang Baca Virtual",
   });
 
-  UI.toast(payload.note ? `Lembar ${pageNum} masuk antrean OCR. ${payload.note}` : `Lembar ${pageNum} masuk antrean OCR`);
+  UI.toast(payload.note ? `Lembar ${pageNum} masuk antrean OCR. ${payload.note}` : `Lembar ${pageNum} masuk antrean OCR`, payload.note ? "info" : "success");
   updateRbvQueueUI();
 
   if (!isProcessingRbv) {
@@ -2499,6 +2540,9 @@ async function processRbvQueue() {
   if (isProcessingRbv || rbvQueue.length === 0) return;
   isProcessingRbv = true;
   updateRbvQueueUI();
+  // Lembar yang gagal disimpan supaya bisa dibaca ulang tanpa menjepret lagi
+  const failed = [];
+  let reason = "";
 
   while (rbvQueue.length > 0) {
     const item = rbvQueue.shift();
@@ -2517,11 +2561,12 @@ async function processRbvQueue() {
         UI.renderMaterialPreview();
         UI.toast(`Lembar ${item.pageNum} berhasil ditambahkan (${formatNumber(text.length)} karakter)`);
       } else {
-        UI.toast(`Lembar ${item.pageNum} tidak terbaca jelas atau kosong`);
+        failed.push(item);
+        reason = data.message;
       }
     } catch (err) {
-      console.error("Gagal OCR lembar RBV:", err);
-      UI.toast(`Gagal membaca Lembar ${item.pageNum}: ${err.message || "kesalahan jaringan"}`);
+      failed.push(item);
+      reason = err.message;
     } finally {
       checkSystemHealth();
     }
@@ -2529,6 +2574,12 @@ async function processRbvQueue() {
 
   isProcessingRbv = false;
   updateRbvQueueUI();
+  if (failed.length) {
+    UI.showAlert(`Lembar ${failed.map((item) => item.pageNum).join(", ")} belum terbaca`, reason, { retry: () => {
+      rbvQueue.push(...failed);
+      processRbvQueue();
+    }, retryLabel: "Baca ulang" });
+  }
 }
 
 // ---------- Generate ----------
@@ -2536,7 +2587,13 @@ let pipelineTimers = [];
 function runPipelineAnimation() {
   pipelineTimers.forEach(clearTimeout);
   UI.renderPipeline(1);
+  dom.genStepTitle.textContent = "Biasanya selesai dalam setengah sampai satu menit.";
   pipelineTimers = [[2, 1500], [3, 4000], [4, 14000]].map(([n, ms]) => setTimeout(() => UI.renderPipeline(n), ms));
+  // Tanpa kabar, proses yang lama terlihat seperti macet
+  pipelineTimers.push(...[
+    [75000, "Masih ditulis. Soal hitungan atau naskah panjang bisa butuh beberapa menit."],
+    [180000, "Masih ditulis, tapi lebih lama dari biasanya. Kalau gagal, penyebabnya muncul di sini dan soalmu tetap aman."]
+  ].map(([ms, text]) => setTimeout(() => { dom.genStepTitle.textContent = text; }, ms)));
 }
 
 async function collectPaperIds() {
@@ -2570,9 +2627,9 @@ async function generate() {
     showTask(data, payload.answer_spec);
     loadHistory();
     UI.toast("Naskah selesai disusun");
-    if (data.skipped_sources.length) {
-      UI.showAlert("Sebagian rujukan tidak dipakai", `PDF dan abstraknya tidak bisa dibaca, jadi tidak disitir dan tidak masuk daftar pustaka: ${data.skipped_sources.join("; ")}.`);
-    }
+    const notes = [...(data.warnings || [])];
+    if (data.skipped_sources.length) notes.push(`Rujukan ini tidak dipakai karena PDF dan abstraknya tidak bisa dibaca: ${data.skipped_sources.join("; ")}.`);
+    if (notes.length) UI.showAlert("Naskah jadi, tapi ada yang perlu dicek", notes.join("\n"), { type: "warn" });
   } catch (err) {
     UI.renderGenerating(false);
     // Naskah lama tetap valid di server, jadi kegagalan tulis ulang tidak membuang Tahap 3
@@ -2580,11 +2637,7 @@ async function generate() {
       State.maxStep = returnStep;
       goStep(returnStep);
     }
-    if (State.engine === "gemini" && err instanceof ApiError && err.isRateLimited) {
-      UI.showAlert("Gemini sedang jeda", `${err.message}`, { retry: generate });
-    } else {
-      UI.showError("Naskah belum berhasil disusun", err, generate);
-    }
+    UI.showError("Naskah belum berhasil disusun", err, generate);
   } finally {
     pipelineTimers.forEach(clearTimeout);
     State.generating = false;
@@ -2634,7 +2687,7 @@ async function openHistoryTask(task) {
   // Naskah yang sedang terbuka cukup ditampilkan lagi, editan soal di Tahap 1 tidak ditimpa
   if (task.task_id === State.taskId && State.doc && !State.generating) return goStep(3);
   if (State.generating || State.docBusy) {
-    UI.toast("Tunggu naskah yang sedang diproses selesai dulu");
+    UI.toast("Tunggu naskah yang sedang diproses selesai dulu", "info");
     return;
   }
   State.openingTask = true;
@@ -2657,7 +2710,7 @@ async function openHistoryTask(task) {
 
 async function deleteHistoryTask(task) {
   if (State.generating || State.docBusy) {
-    UI.toast("Tunggu naskah yang sedang diproses selesai dulu");
+    UI.toast("Tunggu naskah yang sedang diproses selesai dulu", "info");
     return;
   }
   if (!(await UI.confirm({
@@ -2754,6 +2807,13 @@ function rememberSection(index, section) {
   if (history.length > 10) history.shift();
 }
 
+// Isi berubah di layar tapi belum aman di disk, jadi tidak boleh dilaporkan sebagai tersimpan
+function showSaveWarnings(data) {
+  if (!data.warnings || !data.warnings.length) return false;
+  UI.showAlert("Perubahan belum tersimpan utuh", data.warnings.join("\n"), { type: "warn" });
+  return true;
+}
+
 async function saveDocument(doc, container, changedIndex = null) {
   UI.setDocBusy(true);
   try {
@@ -2763,7 +2823,7 @@ async function saveDocument(doc, container, changedIndex = null) {
     Object.assign(State.doc, { title: data.title, sections: data.sections, wordCount: data.word_count });
     UI.setDocBusy(false);
     UI.renderDocument();
-    UI.toast("Perubahan tersimpan");
+    if (!showSaveWarnings(data)) UI.toast("Perubahan tersimpan");
   } catch (err) {
     UI.setDocBusy(false);
     UI.showSectionError(container, `Gagal menyimpan: ${err.message}`);
@@ -2797,6 +2857,7 @@ async function rewriteSection(article, index, options) {
     UI.setDocBusy(false);
     UI.renderDocument();
     UI.showRewriteReview(index, previousText, paragraph);
+    showSaveWarnings(data);
   } catch (err) {
     UI.setDocBusy(false);
     UI.fillParagraphs(body, original);
@@ -2860,7 +2921,7 @@ async function restoreSection(article, index) {
     Object.assign(State.doc, { title: data.title, sections: data.sections, wordCount: data.word_count });
     UI.setDocBusy(false);
     UI.renderDocument();
-    UI.toast("Versi sebelumnya dikembalikan");
+    if (!showSaveWarnings(data)) UI.toast("Versi sebelumnya dikembalikan");
   } catch (err) {
     UI.setDocBusy(false);
     UI.showSectionError(article, `Gagal mengembalikan: ${err.message}`);
@@ -2880,8 +2941,9 @@ async function copyDocument() {
     area.style.opacity = "0";
     document.body.append(area);
     area.select();
-    document.execCommand("copy");
+    const copied = document.execCommand("copy");
     area.remove();
+    if (!copied) return UI.showAlert("Naskah belum tersalin", "Windows menolak akses papan klip. Tutup aplikasi lain yang memakai papan klip lalu coba lagi, atau unduh Word.", { retry: copyDocument });
   }
   UI.toast("Naskah berhasil disalin");
 }
@@ -2918,8 +2980,23 @@ async function writeToTuton(force = false) {
   else UI.showAlert("Belum bisa menulis ke Tuton", result.message);
 }
 
-function download(type) {
-  if (State.taskId) window.location.href = `/api/download/${type}/${State.taskId}`;
+async function download(type) {
+  if (!State.taskId) return;
+  const url = `/api/download/${type}/${State.taskId}`;
+  try {
+    await Api.checkDownload(url);
+    window.location.href = url;
+    // Aplikasi desktop melaporkan hasil unduhan sendiri setelah berkas benar-benar tersimpan
+    if (!window.desktop) UI.toast("Unduhan dimulai, cek folder Downloads");
+  } catch (err) {
+    UI.showError(`Berkas ${type === "pdf" ? "PDF" : "Word"} gagal diunduh`, err, () => download(type));
+  }
+}
+
+function reportDownload({ state, name, path }) {
+  if (state === "completed") UI.toast(`Tersimpan di ${path}`, "info");
+  else if (state === "cancelled") UI.toast(`Unduhan ${name} dibatalkan`, "info");
+  else UI.showAlert(`${name} gagal disimpan`, "Berkas dengan nama sama mungkin sedang terbuka di Word atau pembaca PDF, atau disk penuh. Tutup berkasnya lalu unduh lagi.");
 }
 
 async function regenerateAll() {
@@ -2933,7 +3010,7 @@ async function regenerateAll() {
 
 async function startNewTask() {
   if (State.generating || State.docBusy) {
-    UI.toast("Tunggu naskah yang sedang diproses selesai dulu");
+    UI.toast("Tunggu naskah yang sedang diproses selesai dulu", "info");
     return;
   }
   if (hasUnsavedInput() && !(await UI.confirm({
@@ -3145,6 +3222,15 @@ function init() {
   }));
   bindDropzone(dom.questionDropzone, dom.questionFile, handleQuestionFile);
   if (window.desktop) {
+    if (window.desktop.onDownloadStatus) window.desktop.onDownloadStatus(reportDownload);
+    if (window.desktop.onBackendDown) {
+      window.desktop.onBackendDown(() => {
+        UI.showAlert("Mesin aplikasi berhenti", "Naskah yang tersimpan dan draf soal tetap aman. Jalankan ulang untuk lanjut.", { retry: restartBackend, retryLabel: "Jalankan ulang" });
+        clearTimeout(healthTimer);
+        UI.renderStatus("is-down", "Mesin aplikasi mati", null, "Klik Jalankan ulang untuk lanjut.");
+        State.statusProblem = "server";
+      });
+    }
     window.desktop.onTutonStatus(applyTutonStatus);
     window.desktop.getTutonStatus().then(applyTutonStatus, () => applyTutonStatus(null));
     dom.btnTutonLogout.addEventListener("click", logoutTuton);
@@ -3267,6 +3353,11 @@ function init() {
     setSidebar(false);
     $("btn-toggle-sidebar").focus();
   });
+
+  dom.statusBadge.addEventListener("click", UI.showStatusAlert);
+  // Galat kode yang lolos dari semua penanganan tetap terlihat, bukan tombol yang diam saja
+  window.addEventListener("error", (e) => { if (e.error) UI.showError("Ada yang tidak beres", e.error); });
+  window.addEventListener("unhandledrejection", (e) => UI.showError("Ada yang tidak beres", e.reason));
 
   // Layar sambutan
   dom.taskTypeOptions.forEach((btn) => btn.addEventListener("click", () => selectTaskType(btn.dataset.taskType)));

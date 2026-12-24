@@ -2,6 +2,7 @@ import os
 import json
 from typing import Dict, Any, List, Optional
 
+from tools.errors import log_error
 from tools.paths import STORAGE_DIR
 TASKS_DIR = os.path.join(STORAGE_DIR, "tasks")
 
@@ -41,7 +42,7 @@ def save_task_to_disk(task_id: str, task: Dict[str, Any]) -> str:
         os.replace(temp_filepath, filepath)
         return filepath
     except Exception as e:
-        print(f"Peringatan: Gagal menyimpan tugas {clean_id} ke disk: {e}")
+        log_error(f"simpan naskah {clean_id}", e)
         if os.path.exists(temp_filepath):
             try:
                 os.remove(temp_filepath)

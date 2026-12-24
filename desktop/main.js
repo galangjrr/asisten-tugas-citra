@@ -1,4 +1,4 @@
-const { app, BrowserWindow, ipcMain, screen, session, shell } = require("electron");
+const { app, BrowserWindow, dialog, ipcMain, screen, session, shell } = require("electron");
 const { spawn } = require("node:child_process");
 const fs = require("node:fs");
 const net = require("node:net");
@@ -26,6 +26,8 @@ if (!app.isPackaged && /^\d+$/.test(process.env.ATC_DEBUG_PORT || "")) {
 }
 
 let backend = null;
+let backendPort = 0;
+let isQuitting = false;
 let win = null;
 let tutonWin = null;
 
@@ -47,7 +49,7 @@ function findFreePort(preferred = PREFERRED_PORT) {
   });
 }
 
-function waitForServer(port, timeoutMs = 30000) {
+function waitForServer(port, proc, timeoutMs = 30000) {
   const deadline = Date.now() + timeoutMs;
   return new Promise((resolve, reject) => {
     const attempt = () => {
@@ -58,7 +60,8 @@ function waitForServer(port, timeoutMs = 30000) {
       });
       sock.once("error", () => {
         sock.destroy();
-        if (Date.now() > deadline) return reject(new Error("Server lokal gagal menyala"));
+        if (proc.exitCode !== null) return reject(new Error(`Mesin aplikasi langsung berhenti saat dinyalakan, kode ${proc.exitCode}. Berkas aplikasi mungkin rusak atau diblokir antivirus.`));
+        if (Date.now() > deadline) return reject(new Error("Mesin aplikasi tidak menyala dalam 30 detik. Laptop mungkin sedang berat, atau antivirus masih memeriksanya."));
         setTimeout(attempt, 150);
       });
     };
@@ -126,7 +129,24 @@ function createWindow() {
     return { action: "deny" };
   });
 
+  // Hasil unduhan dilaporkan ke halaman, supaya jelas tersimpan di mana atau kenapa gagal
+  win.webContents.session.on("will-download", (event, item) => {
+    item.once("done", (_event, state) => sendToApp("download-status", { state, name: item.getFilename(), path: item.getSavePath() }));
+  });
+  win.webContents.on("render-process-gone", async (event, details) => {
+    if (isQuitting || details.reason === "clean-exit") return;
+    await dialog.showMessageBox(win, {
+      type: "error", title: "Asisten Tugas Citra", message: "Tampilan aplikasi berhenti", buttons: ["Muat ulang"], noLink: true,
+      detail: "Laptop mungkin kehabisan memori. Naskah yang tersimpan dan draf soal tetap aman.",
+    });
+    if (!win.isDestroyed()) win.reload();
+  });
+
   win.loadURL(loadingPage);
+}
+
+function sendToApp(channel, payload) {
+  if (win && !win.isDestroyed()) win.webContents.send(channel, payload);
 }
 
 function isTutonUrl(url) {
@@ -186,6 +206,17 @@ function openTuton(url = TUTON_URL) {
     if (isTutonUrl(url)) tutonWin.loadURL(url);
     else if (url.startsWith("http://") || url.startsWith("https://")) shell.openExternal(url);
     return { action: "deny" };
+  });
+  // Tanpa ini halaman yang gagal dibuka cuma jadi jendela kosong. Kode -3 berarti pindah halaman, bukan galat.
+  tutonWin.webContents.on("did-fail-load", async (event, code, description, failedUrl, isMainFrame) => {
+    if (!isMainFrame || code === -3 || !tutonWin) return;
+    const target = tutonWin;
+    const offline = [-105, -106, -109, -118].includes(code);
+    const { response } = await dialog.showMessageBox(target, {
+      type: "warning", title: "Tuton UT", message: "Halaman UT gagal dibuka", buttons: ["Coba lagi", "Tutup"], cancelId: 1, noLink: true,
+      detail: `${offline ? "Laptop tidak tersambung ke internet, atau server UT sedang tidak bisa dihubungi." : "Server UT menolak atau sedang bermasalah."}\nKode: ${description || code}`,
+    });
+    if (response === 0 && !target.isDestroyed()) target.loadURL(failedUrl);
   });
   tutonWin.on("closed", () => {
     tutonWin = null;
@@ -378,22 +409,60 @@ ipcMain.on("set-theme", (event, isDark) => {
   target.setTitleBarOverlay({ color: "#00000000", symbolColor: isDark ? SYMBOL_COLOR.dark : SYMBOL_COLOR.light });
 });
 
+// Menyalakan backend dan menunggu sampai siap. Kalau nanti berhenti sendiri, halaman diberi tahu.
+async function launchBackend(port) {
+  const proc = startBackend(port);
+  backend = proc;
+  const failed = new Promise((resolve, reject) => proc.once("error", (err) => reject(new Error(`Mesin aplikasi tidak bisa dijalankan. ${err.message}`))));
+  await Promise.race([waitForServer(port, proc), failed]);
+  backendPort = port;
+  proc.once("exit", () => {
+    if (!isQuitting && backend === proc) sendToApp("backend-down");
+  });
+}
+
 async function boot() {
-  createWindow();
+  if (!win) createWindow();
   try {
-    const port = await findFreePort();
-    backend = startBackend(port);
-    backend.once("error", (err) => showFatal(`Backend gagal dijalankan: ${err.message}`));
-    await waitForServer(port);
-    win.loadURL(`http://${HOST}:${port}`);
+    await launchBackend(await findFreePort());
+    win.loadURL(`http://${HOST}:${backendPort}`);
+    return true;
   } catch (err) {
     showFatal(err.message);
+    return false;
   }
 }
 
+// Dipanggil dari halaman aplikasi atau halaman galat. Port lama dipakai lagi supaya halaman yang terbuka tetap tersambung.
+let restarting = null;
+ipcMain.handle("restart-backend", (event) => {
+  if (!win || event.sender !== win.webContents) return false;
+  if (!restarting) {
+    restarting = (async () => {
+      if (!backendPort) {
+        if (backend && backend.exitCode === null) backend.kill();
+        return boot();
+      }
+      if (backend && backend.exitCode === null) return true;
+      try {
+        await launchBackend(backendPort);
+        return true;
+      } catch (err) {
+        console.error("Gagal menjalankan ulang backend:", err);
+        return false;
+      }
+    })().finally(() => { restarting = null; });
+  }
+  return restarting;
+});
+
 function showFatal(message) {
   if (!win || win.isDestroyed()) return;
-  const page = `<!doctype html><html><body style="margin:0;height:100vh;display:grid;place-items:center;background:#1a1b26;color:#f98a9f;font:500 13px 'Segoe UI',sans-serif;-webkit-app-region:drag;text-align:center;padding:0 24px">${message.replace(/</g, "&lt;")}</body></html>`;
+  const page = `<!doctype html><html lang="id"><meta charset="utf-8"><title>Asisten Tugas Citra</title><body style="margin:0;height:100vh;display:grid;place-content:center;justify-items:center;gap:14px;background:#1a1b26;color:#c0caf5;font:500 14px/1.6 'Segoe UI',sans-serif;-webkit-app-region:drag;text-align:center;padding:0 24px">
+<h1 style="margin:0;font-size:20px">Aplikasi belum bisa dibuka</h1>
+<p style="margin:0;max-width:52ch;color:#9aa5ce">${message.replace(/&/g, "&amp;").replace(/</g, "&lt;")}</p>
+<p style="margin:0;max-width:52ch;color:#9aa5ce">Naskah dan draf yang tersimpan tetap aman.</p>
+<button onclick="this.disabled=true;this.textContent='Mencoba lagi';window.desktop.restartBackend()" style="-webkit-app-region:no-drag;padding:10px 18px;border:0;border-radius:7px;background:#7aa2f7;color:#16161e;font:700 14px 'Segoe UI',sans-serif;cursor:pointer">Coba lagi</button></body></html>`;
   win.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(page)}`);
 }
 
@@ -407,6 +476,7 @@ if (!app.requestSingleInstanceLock()) {
     win.focus();
   });
   app.whenReady().then(boot);
+  app.on("before-quit", () => { isQuitting = true; });
 }
 
 app.on("window-all-closed", () => app.quit());

@@ -1152,7 +1152,25 @@ async def generate_academic_draft(
     if is_personal_letter and sections:
         sections[0]["content"] = LETTER_GREETING.sub(r"\1\n\n", sections[0]["content"])
         sections[-1]["content"] = LETTER_SIGNOFF.sub(r"\n\n\1\n\2", sections[-1]["content"])
+    # Yang tidak berhasil dirapikan otomatis disampaikan ke pengguna, bukan dibiarkan lolos diam diam
+    warnings = []
+    if is_math and not ERROR_TASK.search(topic):
+        for index, sec in enumerate(sections, 1):
+            errors = find_arithmetic_errors(sec["content"])
+            if errors:
+                warnings.append(f"Hitungan di bagian {index} mungkin masih salah: {errors[0]}. Cek lagi sebelum dikumpulkan.")
+    if format_type == "bernomor" and len(sections) != question_count:
+        warnings.append(f"Soalnya {question_count} nomor, tapi naskah berisi {len(sections)} bagian. Pastikan tidak ada nomor yang terlewat.")
+    if len(sections) == len(limits_per_section):
+        for index, (sec, limit) in enumerate(zip(sections, limits_per_section), 1):
+            words = len(sec["content"].split())
+            if limit and words > limit:
+                warnings.append(f"Bagian {index} berisi {words} kata, melewati batas {limit} kata dari dosen. Persingkat lewat Tulis ulang.")
+    total = sum(len(sec["content"].split()) for sec in sections)
+    if word_limit and total > word_limit:
+        warnings.append(f"Naskah berisi {total} kata, melewati batas {word_limit} kata dari dosen.")
     return {
+        "warnings": warnings,
         # Tanpa judul dari model, pakai baris pertama soal yang dipendekkan, bukan seluruh soal
         "title": clean_output_text(str(parsed.get("title") or "")) or topic.strip().split("\n")[0][:80],
         "sections": sections,

@@ -2,9 +2,11 @@ import os
 from contextlib import asynccontextmanager
 from urllib.parse import urlsplit
 from fastapi import FastAPI
+from fastapi.exceptions import RequestValidationError
 from fastapi.staticfiles import StaticFiles
 from fastapi.responses import FileResponse, JSONResponse
 from api.routes import router
+from tools.errors import LOG_FILE, explain_validation, log_error
 from tools.gemini_client import get_active_models
 from tools.storage_cleaner import clean_storage_by_age
 
@@ -29,6 +31,22 @@ app = FastAPI(
 )
 
 app.include_router(router)
+
+
+@app.exception_handler(RequestValidationError)
+async def explain_invalid_input(request, exc):
+    return JSONResponse({"detail": explain_validation(exc.errors())}, status_code=422)
+
+
+# Galat yang tidak diduga tetap dibalas sebagai pesan yang bisa dibaca, rinciannya masuk log
+@app.exception_handler(Exception)
+async def explain_crash(request, exc):
+    log_error(f"{request.method} {request.url.path}", exc)
+    if isinstance(exc, OSError) and exc.errno == 28:
+        detail = "Ruang disk di laptop penuh, jadi berkas gagal disimpan. Kosongkan sedikit ruang lalu coba lagi."
+    else:
+        detail = f"Ada galat di dalam aplikasi, bukan salah isianmu. Coba sekali lagi. Rincian dicatat di {LOG_FILE}."
+    return JSONResponse({"detail": detail}, status_code=500)
 
 
 # Halaman aplikasi selalu satu origin dengan API. Tanpa cek ini, situs lain di browser bisa mengirim berkas

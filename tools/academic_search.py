@@ -3,6 +3,7 @@ from typing import List, Dict, Any, Optional
 import os
 import re
 import asyncio
+from tools.errors import log_error, note_failure
 from tools.gemini_client import generate_with_fallback
 
 
@@ -109,7 +110,8 @@ async def query_openalex_endpoint(search_text: str, limit: int = 30) -> List[Dic
                 data = response.json()
                 return data.get("results", [])
     except Exception as e:
-        print(f"Gagal memanggil OpenAlex: {e}")
+        log_error("pencarian OpenAlex", e)
+    note_failure("jurnal", "OpenAlex")
     return []
 
 
@@ -131,7 +133,8 @@ async def query_crossref_endpoint(search_text: str, limit: int = 15) -> List[Dic
                 data = response.json()
                 return data.get("message", {}).get("items", [])
     except Exception as e:
-        print(f"Gagal memanggil Crossref: {e}")
+        log_error("pencarian Crossref", e)
+    note_failure("jurnal", "Crossref")
     return []
 
 
@@ -192,7 +195,7 @@ async def fetch_paper_by_doi(doi_str: str) -> Optional[Dict[str, Any]]:
                     "scholar_url": f"https://scholar.google.com/scholar?q={doi}",
                 }
     except Exception as e:
-        print(f"Gagal mengambil paper via DOI: {e}")
+        log_error("pencarian DOI", e)
     return None
 
 

@@ -9,5 +9,8 @@ contextBridge.exposeInMainWorld("desktop", {
   onRbvScreenshot: (callback) => ipcRenderer.on("rbv-screenshot-captured", (_event, payload) => callback(payload)),
   getTutonStatus: () => ipcRenderer.invoke("get-tuton-status"),
   onTutonStatus: (callback) => ipcRenderer.on("tuton-status", (_event, payload) => callback(payload)),
+  onDownloadStatus: (callback) => ipcRenderer.on("download-status", (_event, payload) => callback(payload)),
+  onBackendDown: (callback) => ipcRenderer.on("backend-down", () => callback()),
+  restartBackend: () => ipcRenderer.invoke("restart-backend"),
   logoutTuton: () => ipcRenderer.invoke("tuton-logout"),
 });

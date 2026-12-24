@@ -20,8 +20,10 @@ class HealthResponse(BaseModel):
     status: str
     gemini_configured: bool
     version: str = "1.0.0"
-    # ready, cooldown, unavailable, atau no_key
+    # ready, cooldown, unavailable, no_key, bad_key, region, atau offline
     ai_state: str = "no_key"
+    # Penyebab dan langkah perbaikan saat Gemini belum bisa dipakai
+    ai_message: str = ""
     active_model: Optional[str] = None
     retry_in: Optional[int] = None
     # Lokasi .env yang dibaca backend, ditampilkan di UI saat API key belum disetel
@@ -131,6 +133,8 @@ class GenerateResponse(BaseModel):
     language: Optional[str] = None
     # Judul rujukan terpilih yang isinya tidak terbaca, jadi tidak dipakai dan tidak masuk daftar pustaka
     skipped_sources: List[str] = []
+    # Hal yang perlu dicek pengguna walau naskah berhasil ditulis
+    warnings: List[str] = []
 
 
 class TaskSummary(BaseModel):
@@ -274,6 +278,8 @@ class ParseQuestionDocResponse(BaseModel):
     answer_spec: Optional[AnswerSpec] = None
     answer_spec_source: Optional[str] = None
     suggestion: Optional[SetupSuggestion] = None
+    # Soal terbaca, tapi sebagian bantuan AI gagal
+    notice: str = ""
     message: str = ""
 
 
@@ -306,6 +312,7 @@ class TaskUpdateResponse(BaseModel):
     title: str
     sections: List[dict]
     word_count: int
+    warnings: List[str] = []
 
 
 class SavedModuleItem(BaseModel):

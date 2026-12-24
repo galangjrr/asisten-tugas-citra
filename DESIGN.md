@@ -53,6 +53,7 @@ Kontrol 7px, kartu 10px, badge 20px. Spasi 4, 8, 12, 16, 20, 24. Kartu memakai g
 - Hover mengubah warna latar, tekan mengecil ke 0.98, fokus keyboard selalu terlihat.
 - Transisi 150ms. `prefers-reduced-motion` mematikan animasi.
 - Empat status wajib: loading, kosong, error, sukses.
+- Pesan galat menyebut apa yang gagal, penyebabnya, dan langkah berikutnya, dengan tombol coba lagi kalau bisa diulang. Merah untuk gagal, bingkai kuning untuk berhasil tapi perlu dicek. Toast hanya untuk kabar singkat, bukan galat yang butuh tindakan.
 
 ## Aset
 - `static/brand/logo-mark.svg`: badge GC, di sidebar dan ikon tab.

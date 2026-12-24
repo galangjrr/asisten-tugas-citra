@@ -6,6 +6,7 @@ import asyncio
 from typing import Any, Dict, List, Optional
 from google import genai
 from dotenv import load_dotenv
+from tools.errors import AiFailure, gemini_reason, log_error, note_failure
 from tools.claude_writer import write_with_claude, writing_engine
 
 
@@ -41,6 +42,18 @@ TRANSIENT_RETRY_DELAY: float = 2.0
 # ponytail: 30 detik ini tebakan, bukan angka dari server. Ganti kalau error 503 mulai membawa info retry.
 BUSY_COOLDOWN_SECONDS: float = 30.0
 _busy_until: float = 0.0
+# Masalah yang mengenai semua model sekaligus: bad_key, region, atau offline. Kedaluwarsa sendiri supaya status tidak macet
+# saat daftar model dikunci lewat .env dan tidak pernah ditarik ulang.
+ACCOUNT_PROBLEMS = ("bad_key", "region", "offline")
+ACCOUNT_PROBLEM_SECONDS: float = 60.0
+_account_problem: Optional[str] = None
+_account_problem_at: float = 0.0
+
+
+def _set_account_problem(reason: Optional[str]) -> None:
+    global _account_problem, _account_problem_at
+    _account_problem = reason if reason in ACCOUNT_PROBLEMS else None
+    _account_problem_at = time.time()
 
 
 def get_gemini_client() -> genai.Client:
@@ -136,10 +149,13 @@ async def get_active_models(category: str = "generation") -> List[str]:
             _cached_generation_models = generation_sorted
             _cached_fast_models = fast_sorted
             _last_fetch_time = now
+            _set_account_problem(None)
 
             return list(_cached_generation_models if category == "generation" else _cached_fast_models)
     except Exception as e:
-        print(f"Peringatan: Gagal menarik daftar model langsung dari Google: {e}. Menggunakan cadangan.")
+        if gemini_reason(e) in ACCOUNT_PROBLEMS:
+            _set_account_problem(gemini_reason(e))
+        print(f"Peringatan: Gagal menarik daftar model langsung dari Google: {type(e).__name__}. Menggunakan cadangan.")
 
     return list(DEFAULT_GENERATION_MODELS if category == "generation" else DEFAULT_FAST_MODELS)
 
@@ -158,8 +174,14 @@ def classify_model_error(error: Exception) -> str:
 
 async def get_ai_status() -> Dict[str, Any]:
     """Status nyata rantai model generasi: model yang akan dipakai berikutnya dan sisa waktu jeda jika ada."""
+    global _last_fetch_time
+    if _account_problem:
+        # Daftar model ditarik ulang supaya status pulih sendiri begitu internet atau kunci beres
+        _last_fetch_time = 0.0
     models = await get_active_models("generation")
     now = time.time()
+    if _account_problem and now - _account_problem_at < ACCOUNT_PROBLEM_SECONDS:
+        return {"state": _account_problem, "model": None, "retry_in": None}
     alive = [m for m in models if m not in _dead_models]
     if not alive:
         return {"state": "unavailable", "model": None, "retry_in": None}
@@ -179,7 +201,17 @@ def _retry_after_seconds(error: Exception, default: float = 60.0) -> float:
     return float(match.group(1)) if match else default
 
 
-async def generate_with_fallback(
+async def generate_with_fallback(category: str, contents: Any, config: Any = None, timeout: float = 30.0, total_budget: float = 90.0) -> Any:
+    """Memanggil Gemini atau Claude, dan mencatat penyebabnya kalau gagal supaya bisa dijelaskan ke pengguna."""
+    try:
+        return await _generate_with_fallback(category, contents, config, timeout, total_budget)
+    except Exception as e:
+        log_error("panggilan AI", e)
+        note_failure("ai", gemini_reason(e))
+        raise
+
+
+async def _generate_with_fallback(
     category: str,
     contents: Any,
     config: Any = None,
@@ -207,7 +239,7 @@ async def generate_with_fallback(
             remaining = deadline - time.monotonic()
             if remaining <= 1:
                 _busy_until = time.time() + BUSY_COOLDOWN_SECONDS
-                raise RuntimeError(f"Batas waktu seluruh model Gemini habis: {last_error}")
+                raise AiFailure("timeout", f"Batas waktu seluruh model Gemini habis: {last_error}") from last_error
             try:
                 response = await asyncio.wait_for(
                     client.aio.models.generate_content(model=model_name, contents=contents, config=config),
@@ -215,11 +247,20 @@ async def generate_with_fallback(
                 )
                 if response and response.text and response.text.strip():
                     _busy_until = 0.0
+                    _set_account_problem(None)
                     return response
                 last_error = RuntimeError(f"{model_name} mengembalikan respons kosong")
                 retry_models.append(model_name)
             except Exception as e:
                 last_error = e
+                reason = gemini_reason(e)
+                if reason in ACCOUNT_PROBLEMS:
+                    # Model lain pasti gagal dengan sebab yang sama. Internet yang putus sesaat masih dicoba sekali lagi.
+                    _set_account_problem(reason)
+                    if reason != "offline" or attempt == 1:
+                        raise AiFailure(reason, f"Gemini tidak bisa dipakai: {e}") from e
+                    retry_models = [model_name]
+                    break
                 kind = "transient" if isinstance(e, asyncio.TimeoutError) else classify_model_error(e)
                 if kind == "dead":
                     _dead_models.add(model_name)
@@ -235,5 +276,10 @@ async def generate_with_fallback(
         await asyncio.sleep(TRANSIENT_RETRY_DELAY)
         models = retry_models
 
-    _busy_until = time.time() + BUSY_COOLDOWN_SECONDS
-    raise RuntimeError(f"Seluruh model Gemini sedang tidak tersedia: {last_error}")
+    if last_error is None:
+        # Tidak ada yang dicoba: semua model sudah mati atau masih dalam jeda
+        reason = "unavailable" if all(m in _dead_models for m in models) else "limit"
+    else:
+        reason = gemini_reason(last_error)
+        _busy_until = time.time() + BUSY_COOLDOWN_SECONDS
+    raise AiFailure(reason, f"Seluruh model Gemini sedang tidak tersedia: {last_error}") from last_error

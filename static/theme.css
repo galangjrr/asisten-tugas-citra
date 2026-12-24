@@ -167,8 +167,8 @@ body[data-sidebar="closed"] .sidebar { transform: translateX(-100%); visibility:
   border-radius: var(--radius-control); background: var(--color-surface-soft); font-size: 12px; font-weight: 700; color: var(--color-text-primary);
   font-variant-numeric: tabular-nums;
 }
-select.status-badge, summary.status-badge { cursor: pointer; transition: background-color 150ms ease; }
-select.status-badge:hover, summary.status-badge:hover { background: var(--color-accent-soft); }
+select.status-badge, summary.status-badge, button.status-badge { cursor: pointer; transition: background-color 150ms ease; }
+select.status-badge:hover, summary.status-badge:hover, button.status-badge:hover { background: var(--color-accent-soft); }
 select.status-badge option { background: var(--color-surface-elevated); }
 .status-dot { width: 8px; height: 8px; border-radius: 999px; flex-shrink: 0; background: var(--color-text-tertiary); }
 .status-dot.is-ready { background: var(--color-ok); color: var(--color-ok); }
@@ -394,10 +394,12 @@ select.field { cursor: pointer; }
 .empty-state img { width: 88px; height: 88px; margin: 0 auto 0.875rem; }
 .alert { display: flex; align-items: flex-start; gap: 0.75rem; padding: 0.875rem 1rem; border-radius: var(--radius-card); border: 1px solid; }
 .alert-error { background: var(--color-danger-bg); border-color: var(--color-danger-border); color: var(--color-danger-text); }
+.alert-warn { background: var(--color-surface-card); border-color: var(--color-warn); color: var(--color-text-primary); }
+.alert-warn > svg { color: var(--color-warn); }
 .alert-success { background: var(--color-ok-bg); border-color: var(--color-ok-border); color: var(--color-ok-text); }
 .alert > svg { width: 18px; height: 18px; flex-shrink: 0; margin-top: 1px; }
 .alert-title { font-size: 0.875rem; font-weight: 800; }
-.alert-body { font-size: 0.8125rem; margin-top: 0.125rem; line-height: 1.5; }
+.alert-body { font-size: 0.8125rem; margin-top: 0.125rem; line-height: 1.5; white-space: pre-line; overflow-wrap: anywhere; }
 
 /* ---------- Kertas A4 ---------- */
 .paper-stage { display: flex; justify-content: center; }
@@ -497,7 +499,8 @@ select.field { cursor: pointer; }
   background: var(--color-text-primary); color: var(--color-surface-card); font-size: 0.875rem; font-weight: 700;
   box-shadow: 0 16px 32px -16px rgb(var(--color-shadow) / 0.6); animation: dialog-in 200ms var(--ease-out);
 }
-.toast svg { width: 16px; height: 16px; }
+.toast { max-width: min(36rem, calc(100vw - 2rem)); }
+.toast svg { width: 16px; height: 16px; flex-shrink: 0; }
 .toast.is-leaving { opacity: 0; transform: translateY(6px); transition: opacity 200ms ease, transform 200ms ease; }
 
 /* ---------- Scrollbar ikut tema ---------- */

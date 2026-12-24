@@ -26,6 +26,7 @@ from tools.reading_doc_reader import read_reading_doc, split_marked_pages, MAX_R
 from tools.content_chunker import chunk_paragraphs
 from tools.publication_lookup import lookup_publication
 from tools.claude_writer import claude_available, claude_choice, refresh_usage, usage as claude_usage, writing_engine
+from tools.errors import JOURNAL_DOWN, NO_EXPORT, NOT_SAVED, explain, log_error, reason_text, watch_failures
 from tools.gemini_client import get_ai_status
 from tools.module_library import list_saved_modules, load_saved_module, save_module_to_library
 from agents.generator import generate_academic_draft, rewrite_section
@@ -54,6 +55,7 @@ async def check_health():
         gemini_configured=configured,
         version="1.0.0",
         ai_state=ai["state"],
+        ai_message="" if ai["state"] in ("ready", "cooldown") else reason_text(ai["state"]),
         active_model=ai["model"],
         retry_in=ai["retry_in"],
         env_file=os.path.abspath(".env"),
@@ -69,8 +71,8 @@ async def check_claude_usage():
     try:
         return await refresh_usage()
     except Exception as e:
-        print(f"Error cek jatah Claude: {e}")
-        raise HTTPException(status_code=502, detail="Jatah Claude gagal dicek. Pastikan Claude Code di laptop ini sudah login.")
+        log_error("cek jatah Claude", e)
+        raise HTTPException(status_code=502, detail=explain(e, "claude"))
 
 
 def select_engine(choice: WriterChoice) -> None:
@@ -81,10 +83,14 @@ def select_engine(choice: WriterChoice) -> None:
     claude_choice.set((choice.claude_model, choice.claude_effort))
 
 
-def writer_error(engine: str) -> HTTPException:
-    if engine == "claude":
-        return HTTPException(status_code=502, detail="Claude gagal menulis. Jatah langganan mungkin habis atau Claude Code belum login. Coba lagi, atau ganti mesin tulis ke Gemini di kanan atas.")
-    return HTTPException(status_code=503, detail="Gemini sedang sibuk, kena limit, atau mengirim naskah yang rusak. Tunggu status kembali hijau lalu coba lagi.")
+def writer_error(engine: str, error: Exception) -> HTTPException:
+    return HTTPException(status_code=502 if engine == "claude" else 503, detail=explain(error, engine))
+
+
+def raise_if_ai_failed(failures: List[tuple]) -> None:
+    """Teks kosong karena AI mati harus disebut begitu, bukan menyalahkan berkas pengguna."""
+    if failures:
+        raise HTTPException(status_code=503, detail=reason_text(failures[-1][1]))
 
 
 def safe_filename_part(text: str) -> str:
@@ -112,6 +118,22 @@ def build_task_files(task_id: str, task: Dict[str, Any]) -> None:
     task["pdf_path"] = create_assignment_pdf(output_filename=f"{task_id}.pdf", **common)
 
 
+def store_task(task_id: str, task: Dict[str, Any]) -> List[str]:
+    """Merakit berkas unduhan dan menyimpan naskah. Kegagalan jadi peringatan, supaya naskah yang sudah ditulis tidak ikut hilang."""
+    warnings = []
+    TASKS_DB[task_id] = task
+    try:
+        build_task_files(task_id, task)
+    except Exception as e:
+        log_error("rakit berkas Word dan PDF", e)
+        # Berkas lama tidak boleh terunduh sebagai versi terbaru
+        task["docx_path"] = task["pdf_path"] = None
+        warnings.append(NO_EXPORT)
+    if not save_task_to_disk(task_id, task):
+        warnings.append(NOT_SAVED)
+    return warnings
+
+
 def get_task_or_404(task_id: str) -> Dict[str, Any]:
     task = TASKS_DB.get(task_id)
     if not task:
@@ -122,9 +144,10 @@ def get_task_or_404(task_id: str) -> Dict[str, Any]:
             try:
                 build_task_files(task_id, task)
             except Exception as e:
-                print(f"Peringatan: Gagal merakit ulang berkas untuk tugas {task_id}: {e}")
+                log_error("rakit berkas Word dan PDF", e)
+                task["docx_path"] = task["pdf_path"] = None
     if not task:
-        raise HTTPException(status_code=404, detail="Naskah tidak ditemukan. Silakan periksa kembali ID tugas atau buat tugas baru.")
+        raise HTTPException(status_code=404, detail="Naskah ini tidak ada lagi di laptop, mungkin sudah dihapus atau berkasnya rusak. Pilih naskah lain di riwayat atau buat tugas baru.")
     return task
 
 
@@ -244,9 +267,8 @@ async def update_task(task_id: str, payload: TaskEditRequest):
     task = get_task_or_404(task_id)
     task["title"] = payload.title.strip()
     task["sections"] = [{"heading": s.heading.strip(), "content": s.content.strip()} for s in payload.sections]
-    build_task_files(task_id, task)
-    save_task_to_disk(task_id, task)
-    return TaskUpdateResponse(title=task["title"], sections=task["sections"], word_count=count_words(task["sections"]))
+    warnings = store_task(task_id, task)
+    return TaskUpdateResponse(title=task["title"], sections=task["sections"], word_count=count_words(task["sections"]), warnings=warnings)
 
 
 @router.delete("/tasks/{task_id}", status_code=204)
@@ -255,7 +277,7 @@ def delete_task(task_id: str):
     try:
         deleted = delete_task_from_disk(task_id)
     except OSError as e:
-        print(f"Error hapus tugas: {e}")
+        log_error("hapus naskah", e)
         raise HTTPException(status_code=500, detail="Berkas naskah sedang dipakai program lain. Coba lagi sebentar.")
     if not deleted:
         raise HTTPException(status_code=404, detail="Naskah sudah tidak ada di laptop ini.")
@@ -295,13 +317,12 @@ async def rewrite_task_section(task_id: str, index: int, payload: SectionRewrite
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
     except Exception as e:
-        print(f"Error tulis ulang bagian: {e}")
-        raise writer_error(payload.engine)
+        log_error("tulis ulang bagian", e)
+        raise writer_error(payload.engine, e)
 
     task["sections"][index] = new_section
-    build_task_files(task_id, task)
-    save_task_to_disk(task_id, task)
-    return TaskUpdateResponse(title=task["title"], sections=task["sections"], word_count=count_words(task["sections"]))
+    warnings = store_task(task_id, task)
+    return TaskUpdateResponse(title=task["title"], sections=task["sections"], word_count=count_words(task["sections"]), warnings=warnings)
 
 
 @router.post("/manual-module", response_model=PaperItem)
@@ -483,16 +504,18 @@ async def parse_reading_doc(file: UploadFile = File(...)):
     if len(content) < 10:
         raise HTTPException(status_code=400, detail="Berkas kosong atau rusak.")
 
+    failures = watch_failures()
     try:
         text, used_ocr = await read_reading_doc(content, filename)
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
 
     if not text:
+        raise_if_ai_failed(failures)
         return ParseReadingDocResponse(
             success=False,
             filename=filename,
-            message="Teks tidak terbaca. Kalau ini hasil scan, tunggu status Gemini hijau lalu coba lagi."
+            message="Berkas terbuka, tapi tidak ada teks yang bisa dibaca. Kalau hasil scan, pastikan tulisannya jelas dan ukurannya di bawah 18 MB."
         )
     source = "lewat OCR Gemini" if used_ocr else "secara lokal"
     return ParseReadingDocResponse(
@@ -512,8 +535,8 @@ async def lookup_publication_info(payload: PublicationLookupRequest):
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
     except Exception as e:
-        print(f"Error cari info terbit: {e}")
-        raise HTTPException(status_code=503, detail="Gemini sedang sibuk atau kuota hariannya habis. Isi tahun manual dulu, atau coba lagi nanti.")
+        log_error("cari info terbit", e)
+        raise HTTPException(status_code=503, detail=f"{explain(e)} Sementara itu, tahun terbit bisa diisi manual.")
     return PublicationLookupResponse(**result)
 
 
@@ -542,12 +565,14 @@ async def extract_screenshot(payload: ExtractScreenshotRequest):
     if len(img_bytes) < 100:
         raise HTTPException(status_code=400, detail="Berkas gambar terlalu kecil atau kosong.")
 
+    failures = watch_failures()
     text = await extract_text_from_image(img_bytes, mime_type=payload.mime_type or "image/png")
     if not text:
+        raise_if_ai_failed(failures)
         return ExtractScreenshotResponse(
             success=False,
             extracted_text="",
-            message="Gagal mengekstrak teks dari gambar. Pastikan tulisan pada tangkapan layar cukup jelas."
+            message="Tidak ada tulisan yang terbaca di gambar ini. Coba tangkapan layar yang lebih besar dan jelas."
         )
 
     return ExtractScreenshotResponse(
@@ -561,8 +586,9 @@ async def extract_screenshot(payload: ExtractScreenshotRequest):
 MAX_WEB_IMAGE_BYTES = 8 * 1024 * 1024
 
 
-def question_response(res: Dict[str, Any], filename: str, fail_message: str) -> ParseQuestionDocResponse:
+def question_response(res: Dict[str, Any], filename: str, fail_message: str, failures: List[tuple]) -> ParseQuestionDocResponse:
     if not res.get("success"):
+        raise_if_ai_failed(failures)
         return ParseQuestionDocResponse(success=False, filename=filename, file_type=res.get("file_type", ""), text="", message=fail_message)
     return ParseQuestionDocResponse(
         success=True,
@@ -576,6 +602,7 @@ def question_response(res: Dict[str, Any], filename: str, fail_message: str) -> 
         word_count_hint=res.get("word_count_hint"),
         answer_spec=res.get("answer_spec"),
         answer_spec_source=res.get("answer_spec_source"),
+        notice=f"Soal terbaca tanpa bantuan AI, jadi gambar atau rubrik mungkin belum terpisah. Penyebabnya: {reason_text(failures[-1][1])}" if failures else "",
         suggestion=suggest_setup(res.get("questions", ""), res.get("detected_guidelines", ""), res.get("answer_spec") or {}),
         message=f"Berhasil membaca {res.get('char_count', 0)} karakter dari {filename}."
     )
@@ -603,8 +630,13 @@ async def upload_question_file(file: UploadFile = File(...)):
     if len(content) < 10:
         raise HTTPException(status_code=400, detail="Berkas kosong atau rusak.")
 
-    res = await parse_question_document(content, filename)
-    return question_response(res, filename, "Gagal mengekstrak teks dari berkas. Pastikan dokumen tidak terkunci kata sandi.")
+    failures = watch_failures()
+    try:
+        res = await parse_question_document(content, filename)
+    except Exception as e:
+        log_error("baca berkas soal", e)
+        raise HTTPException(status_code=400, detail="Berkas tidak bisa dibuka. Kemungkinan rusak atau terkunci kata sandi. Coba simpan ulang jadi PDF, atau tempel soalnya di tab Ketik langsung.")
+    return question_response(res, filename, "Berkas terbuka, tapi tidak ada teks soal yang terbaca. Coba berkas yang lebih jelas, atau tempel soalnya di tab Ketik langsung.", failures)
 
 
 @router.post("/parse-question-web", response_model=ParseQuestionDocResponse)
@@ -623,8 +655,9 @@ async def parse_question_web(payload: ParseQuestionWebRequest):
         images.append((blob, item.mime))
 
     filename = payload.title.strip() or "Halaman Tuton"
+    failures = watch_failures()
     res = await structure_question_text(payload.text, images, filename, "tuton")
-    return question_response(res, filename, "Halaman Tuton ini tidak berisi teks soal.")
+    return question_response(res, filename, "Halaman Tuton ini tidak berisi teks soal.", failures)
 
 
 @router.post("/search", response_model=SearchResponse)
@@ -633,8 +666,11 @@ async def search_papers(payload: SearchRequest):
     if not payload.query or len(payload.query.strip()) < 3:
         raise HTTPException(status_code=400, detail="Query pencarian minimal 3 karakter.")
 
+    failures = watch_failures()
     search_data = await search_openalex_papers(payload.query, limit=payload.limit)
     papers = search_data.get("papers", [])
+    if not papers and {name for service, name in failures if service == "jurnal"} == {"OpenAlex", "Crossref"}:
+        raise HTTPException(status_code=502, detail=JOURNAL_DOWN)
     query_used = search_data.get("query_used", payload.query)
     msg = search_data.get("message", "")
 
@@ -725,8 +761,8 @@ async def generate_task(payload: GenerateRequest):
             citation_style=payload.citation_style,
         )
     except Exception as e:
-        print(f"Error saat menulis naskah lewat {payload.engine}: {e}")
-        raise writer_error(payload.engine)
+        log_error(f"menulis naskah lewat {payload.engine}", e)
+        raise writer_error(payload.engine, e)
 
     task_id = str(uuid.uuid4())[:8]
     title = draft_result.get("title", payload.topic)
@@ -764,10 +800,8 @@ async def generate_task(payload: GenerateRequest):
         "target_words": payload.target_words,
         "paragraph_depth": payload.paragraph_depth,
     }
-    build_task_files(task_id, task)
-    TASKS_DB[task_id] = task
-    save_task_to_disk(task_id, task)
-    return GenerateResponse(**task_payload(task_id, task), skipped_sources=skipped_sources)
+    warnings = draft_result.get("warnings", []) + store_task(task_id, task)
+    return GenerateResponse(**task_payload(task_id, task), skipped_sources=skipped_sources, warnings=warnings)
 
 
 @router.get("/download/{file_type}/{task_id}")
@@ -775,6 +809,13 @@ async def download_file(file_type: str, task_id: str):
     """Mengunduh berkas docx atau pdf hasil rakitan tugas."""
     # Tugas lama dimuat ulang dari disk supaya tetap bisa diunduh setelah aplikasi dibuka ulang
     task = get_task_or_404(task_id)
+    # Berkas bisa hilang dibersihkan atau gagal dirakit sebelumnya, jadi dirakit lagi saat diminta
+    if not all(os.path.exists(task.get(key) or "") for key in ("docx_path", "pdf_path")):
+        try:
+            build_task_files(task_id, task)
+        except Exception as e:
+            log_error("rakit berkas Word dan PDF", e)
+            raise HTTPException(status_code=500, detail=NO_EXPORT)
 
     if file_type == "docx":
         file_path = task.get("docx_path")
@@ -786,7 +827,7 @@ async def download_file(file_type: str, task_id: str):
         raise HTTPException(status_code=400, detail="Tipe berkas tidak didukung. Pilih docx atau pdf.")
 
     if not file_path or not os.path.exists(file_path):
-        raise HTTPException(status_code=404, detail="Berkas fisik tidak ditemukan di server.")
+        raise HTTPException(status_code=404, detail=NO_EXPORT)
 
     filename = f"{task.get('download_base', 'Tugas')}.{file_type}"
     return FileResponse(path=file_path, filename=filename, media_type=media_type)
